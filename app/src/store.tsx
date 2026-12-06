@@ -48,7 +48,7 @@ interface Store {
   /** Loads the demo build (Stormweaver Sorceress). */
   openDemo: () => Promise<void>;
   /** Blank build (level 1, nothing allocated or equipped) */
-  openBlank: () => Promise<void>;
+  openBlank: (opts?: api.NewBuildOptions) => Promise<void>;
   /** Runs a build change, then refreshes everything. */
   mutate: <T>(label: string, action: () => Promise<T>) => Promise<T | undefined>;
   /** The build changed in a way that needs no recalculation (notes): only marks it unsaved. */
@@ -238,10 +238,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [guarded, refreshOverview],
   );
 
-  const openBlank = useCallback(async () => {
+  const openBlank = useCallback(async (opts?: api.NewBuildOptions) => {
     await guarded("Creating a new build…", () =>
       intoTab(async () => {
-        await api.newBlankBuild();
+        await api.newBlankBuild(opts);
         setClean(null, false);
         setHistory(await api.historyReset());
         await refreshOverview();

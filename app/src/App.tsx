@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useStore } from "./store";
 import { BuildPicker, SaveMenu } from "./components/BuildPicker";
+import { NewBuildModal } from "./components/NewBuildModal";
 import { LoadoutPicker } from "./components/LoadoutPicker";
 import { StatSidebar } from "./components/StatSidebar";
 import { HoverTipLayer } from "./components/hovertip";
@@ -1055,8 +1056,9 @@ function ago(ms: number) {
 
 /** First screen, no build open: what the app does, the latest builds to reopen, and the other ways to start. */
 function Welcome() {
-  const { builds, appBuilds, openFile, openCode, openDemo, openBlank, engine, busy } = useStore();
+  const { builds, appBuilds, openFile, openCode, openDemo, engine, busy } = useStore();
   const [code, setCode] = useState("");
+  const [newOpen, setNewOpen] = useState(false);
   const ready = engine === "ready" && !busy;
   const recent = [...appBuilds, ...builds].sort((a, b) => b.modified - a.modified).slice(0, 6);
   return (
@@ -1125,9 +1127,10 @@ function Welcome() {
           </button>
           <h2 className="welcome-sub">Or start from scratch</h2>
           <div className="row gap-s">
-            <button className="btn" disabled={!ready} onClick={() => void openBlank()}>
+            <button className="btn" disabled={!ready} onClick={() => setNewOpen(true)}>
               New build
             </button>
+            {newOpen && <NewBuildModal onClose={() => setNewOpen(false)} />}
             <button className="btn ghost" disabled={!ready} onClick={() => void openDemo()}>
               Try the demo build
             </button>

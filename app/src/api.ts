@@ -90,7 +90,18 @@ export interface LegacySummary {
 export const loadBuildFile = (path: string) => invoke<LegacySummary>("load_build_file", { path });
 export const loadBuildCode = (code: string) => invoke<LegacySummary>("load_build_code", { code });
 export const loadDemo = () => studio<{ ok: boolean }>("demoBuild");
-export const newBlankBuild = () => studio<{ ok: boolean }>("blankBuild");
+export interface NewBuildOptions {
+  name?: string;
+  classId?: number;
+  ascId?: number;
+}
+export const newBlankBuild = (opts?: NewBuildOptions) => studio<{ ok: boolean }>("blankBuild", opts ?? {});
+export interface ClassChoice {
+  id: number;
+  name: string;
+  ascendancies: { id: number; name: string }[];
+}
+export const classList = () => studio<ClassChoice[]>("classList");
 
 /** Coloured text segment (PoB colours converted to CSS). */
 export interface Seg {

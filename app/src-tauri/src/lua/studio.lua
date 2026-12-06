@@ -554,12 +554,13 @@ function S.allocNode(a)
   local ok, err = pcall(spec.AllocNode, spec, node)
   spec.allocMode = 0
   if not ok then error(err, 0) end
-  -- Attribute nodes taken on the way: each goes to the attribute that lacks the most, else to the one the build
-  -- needs most. The node that was clicked keeps the attribute picked for it (1-2-3 keys).
+  -- Attribute nodes taken on the way. An attribute picked for this allocation (menu or 1-2-3 keys) goes to the
+  -- whole path, as in PoB. Without one, each goes to the attribute that lacks the most, else to the one the build
+  -- needs most.
   local switched = false
   local ids = {}
   for id, n in pairs(spec.allocNodes) do
-    if not before[id] and n.isAttribute and not (a.attr and id == node.id) then ids[#ids + 1] = id end
+    if not before[id] and n.isAttribute and not a.attr then ids[#ids + 1] = id end
   end
   table.sort(ids)
   for _, id in ipairs(ids) do
@@ -3123,11 +3124,36 @@ local DEMO_ITEMS = {
 }
 
 -- Blank build: level 1, PoB's default class (pick yours in the tree), nothing equipped
-function S.blankBuild()
+function S.blankBuild(a)
+  a = a or {}
   newBuild()
-  build.buildName = "New build"
+  local name = type(a.name) == "string" and a.name:gsub("^%s+", ""):gsub("%s+$", "") or ""
+  build.buildName = name ~= "" and name or "New build"
+  local spec = build.spec
+  local class = a.classId and spec.tree.classes[a.classId]
+  if class then
+    spec:SelectClass(a.classId)
+    if a.ascId and a.ascId ~= 0 and class.classes[a.ascId] then spec:SelectAscendClass(a.ascId) end
+    spec:BuildAllDependsAndPaths()
+  end
   runCallback("OnFrame")
   return { ok = true }
+end
+
+-- Classes and their ascendancies on the current tree (New build dialog).
+function S.classList()
+  local tree = build.spec.tree
+  local out = arr()
+  for cid, c in pairs(tree.classes) do
+    local ascs = arr()
+    for aid, asc in pairs(c.classes or {}) do
+      if aid ~= 0 then ascs[#ascs + 1] = { id = aid, name = asc.name } end
+    end
+    table.sort(ascs, function(x, y) return x.id < y.id end)
+    out[#out + 1] = { id = cid, name = c.name, ascendancies = ascs }
+  end
+  table.sort(out, function(x, y) return x.id < y.id end)
+  return out
 end
 
 function S.demoBuild()

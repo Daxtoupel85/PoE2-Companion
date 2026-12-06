@@ -6,6 +6,7 @@ import type { BuildFile } from "../api";
 import { IconChevron } from "./icons";
 import { Modal, confirmAction } from "./ui";
 import { openTransfer } from "./BuildTransfer";
+import { NewBuildModal } from "./NewBuildModal";
 
 function formatDate(ms: number) {
   return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -76,6 +77,7 @@ function grouped(builds: BuildFile[], folders: string[] = []) {
 export function BuildPicker() {
   const store = useStore();
   const [src, setSrc] = useState<"app" | "pob">("app");
+  const [newOpen, setNewOpen] = useState(false);
   const o = store.overview;
   const title = o ? o.name || "Untitled build" : "Open a build";
   const sub = o ? [`Level ${o.level}`, o.ascendancy || o.className].filter(Boolean).join(", ") : "No build loaded";
@@ -85,6 +87,7 @@ export function BuildPicker() {
   );
 
   return (
+    <>
     <Popover
       className="picker"
       button={(isOpen, toggle) => (
@@ -149,7 +152,7 @@ export function BuildPicker() {
               onClick={async () => {
                 if (store.dirty && !(await confirmAction("Start a new build?", { body: "The changes of the open build are not saved.", confirm: "New build" }))) return;
                 close();
-                await store.openBlank();
+                setNewOpen(true);
               }}
             >
               New build
@@ -179,6 +182,8 @@ export function BuildPicker() {
         </div>
       )}
     </Popover>
+    {newOpen && <NewBuildModal onClose={() => setNewOpen(false)} />}
+    </>
   );
 }
 

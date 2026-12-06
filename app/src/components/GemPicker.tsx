@@ -54,13 +54,31 @@ export interface GemPickerRequest {
   /** 1-based index of the gem to replace; absent = add a gem to the group */
   gem?: number;
   current?: { name: string; support?: boolean };
+  /** Open on the support gems (a support slot of the group was clicked). */
+  support?: boolean;
+  /** Supports already in the group: not offered again (a support works once per skill). */
+  taken?: string[];
 }
 
 export function GemPicker({ req, onClose }: { req: GemPickerRequest; onClose: () => void }) {
   const store = useStore();
   const gems = useGemList();
   const [q, setQ] = useState("");
-  const [kind, setKind] = useState<Kind>(req.current ? (req.current.support ? "support" : "skill") : "all");
+  const [kind, setKind] = useState<Kind>(req.support ? "support" : req.current ? (req.current.support ? "support" : "skill") : "all");
+  // Supports that can work with the group's skills (PoB's rules): the others are not offered. Null while loading, or
+  // when the group has no skill to support yet.
+  const [fit, setFit] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    api.gemCandidates(req.group).then(
+      (ids) => {
+        const set = new Set(ids);
+        // no support fits at all: the group has no active skill (empty or disabled), keep the full list
+        if ((gemListCache ?? []).some((g) => g.support && set.has(g.id))) setFit(set);
+      },
+      () => {},
+    );
+  }, [req.group, gems]);
+  const taken = useMemo(() => new Set((req.taken ?? []).filter((n) => n !== req.current?.name)), [req.taken, req.current?.name]);
   const [colors, setColors] = useState<Set<number>>(new Set());
   const [weapon, setWeapon] = useState<string | null>(null);
   const weaponsInList = useMemo(() => {
@@ -129,6 +147,7 @@ export function GemPicker({ req, onClose }: { req: GemPickerRequest; onClose: ()
     const out = (gems ?? []).filter(
       (g) =>
         (kind === "all" || (kind === "support") === g.support) &&
+        (!g.support || ((!fit || fit.has(g.id)) && !taken.has(g.name))) &&
         (colors.size === 0 || colors.has(g.color ?? 0)) &&
         (!weapon || weaponsOf(g).includes(weapon)) &&
         words.every((w) => `${g.name} ${g.tags ?? ""}`.toLowerCase().includes(w)),
@@ -141,7 +160,7 @@ export function GemPicker({ req, onClose }: { req: GemPickerRequest; onClose: ()
       out.sort((a, b) => gain(b) - gain(a));
     }
     return out;
-  }, [gems, q, kind, colors, weapon, ranked, previews]);
+  }, [gems, q, kind, colors, weapon, ranked, previews, fit, taken]);
 
   const shown = list.slice(0, 200);
   const rank = async () => {
@@ -260,6 +279,7 @@ export function GemPicker({ req, onClose }: { req: GemPickerRequest; onClose: ()
               ))}
             </div>
           </div>
+          {fit && kind !== "skill" && <p className="muted small">Only the supports that work with this group's skills are listed.</p>}
           <ul className="gem-picker-list" onMouseLeave={() => setHover(null)}>
             {!gems && <li className="muted">Loading gems…</li>}
             {shown.map((g, i) => {

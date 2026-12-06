@@ -20,6 +20,8 @@ export function SkillsPage() {
   const [open, setOpen] = useState<number | null>(() => takeFocus("skills")?.group ?? null);
   const [flash, setFlash] = useState<string | undefined>();
   const [pasting, setPasting] = useState(false);
+  // Support slot clicked on a group's row: the gem picker, on the supports that fit
+  const [slotPicker, setSlotPicker] = useState<GemPickerRequest | null>(null);
   useEffect(() => {
     const on = () => {
       const f = takeFocus("skills");
@@ -57,7 +59,16 @@ export function SkillsPage() {
       <section className="card main-skill-card">
         <MainSkillCard main={data.main} groups={data.groups} />
       </section>
-      <SkillCards groups={data.groups} mainGroup={data.main.group} dps={dps} selected={open ?? undefined} onSelect={(i) => (setOpen(i), setFlash(undefined))} onAdd={newGroup} />
+      <SkillCards
+        groups={data.groups}
+        mainGroup={data.main.group}
+        dps={dps}
+        selected={open ?? undefined}
+        onSelect={(i) => (setOpen(i), setFlash(undefined))}
+        onAdd={newGroup}
+        onSlot={setSlotPicker}
+      />
+      {slotPicker && <GemPicker req={slotPicker} onClose={() => setSlotPicker(null)} />}
 
       {group && (
         <Modal title={group.displayLabel || group.label || `Group ${group.index}`} onClose={() => setOpen(null)} wide>
@@ -179,6 +190,7 @@ function GroupEditor({ group, flash, onDeleted }: { group: api.SkillGroup; flash
   const store = useStore();
   const [label, setLabel] = useState(group.label);
   const [picker, setPicker] = useState<GemPickerRequest | null>(null);
+  const supportNames = group.gems.filter((g) => g.support).map((g) => g.name);
   const editGem = (i: number, args: Parameters<typeof api.setGem>[2]) => store.mutate("Updating the gem…", () => api.setGem(group.index, i + 1, args));
   return (
     <div className="group-editor">
@@ -248,7 +260,7 @@ function GroupEditor({ group, flash, onDeleted }: { group: api.SkillGroup; flash
                   className={`gem-name-btn ${gem.support ? "support-name" : "active-name"}`}
                   disabled={gem.fixed}
                   title={gem.fixed ? undefined : "Change this gem"}
-                  onClick={() => setPicker({ group: group.index, gem: i + 1, current: { name: gem.name, support: gem.support } })}
+                  onClick={() => setPicker({ group: group.index, gem: i + 1, current: { name: gem.name, support: gem.support }, taken: supportNames })}
                   {...hoverTip(
                     `gem:${group.index}:${i}:${gem.name}:${gem.level}:${gem.quality}`,
                     () => api.gemTooltip({ group: group.index, gem: i + 1 }),
@@ -280,7 +292,7 @@ function GroupEditor({ group, flash, onDeleted }: { group: api.SkillGroup; flash
         </tbody>
       </table>
       <div className="row-actions">
-        <button className="btn" onClick={() => setPicker({ group: group.index })}>
+        <button className="btn" onClick={() => setPicker({ group: group.index, taken: supportNames })}>
           Add a gem
         </button>
       </div>

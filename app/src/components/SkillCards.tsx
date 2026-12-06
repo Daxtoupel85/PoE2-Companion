@@ -5,6 +5,10 @@ import { fmt } from "../hooks";
 import { useStore } from "../store";
 import { hoverTip } from "./hovertip";
 import { SpriteIcon } from "./sprites";
+import type { GemPickerRequest } from "./GemPicker";
+
+/** Support sockets of an active gem (PoE 2: up to 5). */
+export const SUPPORT_SLOTS = 5;
 
 const GEM_TYPE_FR: Record<string, string> = {
   Spell: "Spell",
@@ -51,8 +55,11 @@ export function SkillCards({
   selected,
   onSelect,
   onAdd,
+  onSlot,
 }: {
   groups: api.SkillGroup[];
+  /** Skills page: each group on a row, its skill then its support slots (click = add or change a support). */
+  onSlot?: (req: GemPickerRequest) => void;
   mainGroup?: number;
   dps?: { index: number; dps?: number }[] | null;
   selected?: number;
@@ -63,13 +70,13 @@ export function SkillCards({
   const dpsOf = (i: number) => dps?.find((d) => d.index === i)?.dps;
   const maxDps = Math.max(1, ...(dps ?? []).map((d) => d.dps ?? 0));
   return (
-    <div className="skill-cards">
+    <div className={onSlot ? "skill-rows" : "skill-cards"}>
       {groups.map((g) => {
         const active = g.gems.find((x) => !x.support) ?? g.gems[0];
         const supports = g.gems.filter((x) => x !== active);
         const isMain = mainGroup === g.index;
         const d = dpsOf(g.index);
-        return (
+        const card = (
           <div
             key={g.index}
             className={`skill-card ${selected === g.index ? "selected" : ""} ${g.enabled ? "" : "disabled"} ${onSelect ? "clickable" : ""}`}
@@ -110,7 +117,7 @@ export function SkillCards({
             ) : (
               <div className="skill-head muted">Empty group</div>
             )}
-            {supports.length > 0 && (
+            {!onSlot && supports.length > 0 && (
               <ul className="support-tree">
                 {supports.map((s) => {
                   const i = g.gems.indexOf(s);
@@ -156,6 +163,50 @@ export function SkillCards({
                   {g.fullDPS ? "In Full DPS" : "+ Full DPS"}
                 </button>
               )}
+            </div>
+          </div>
+        );
+        if (!onSlot) return card;
+        const taken = supports.map((x) => x.name);
+        const canSupport = !!active && !active.support;
+        return (
+          <div key={g.index} className={`skill-row ${g.enabled ? "" : "disabled"}`}>
+            {card}
+            <div className="support-slots">
+              {supports.map((s) => {
+                const i = g.gems.indexOf(s);
+                return (
+                  <button
+                    key={i}
+                    className={`support-slot ${s.enabled ? "" : "off"}`}
+                    style={{ "--gem": s.color ?? "var(--muted)" } as React.CSSProperties}
+                    disabled={s.fixed}
+                    onClick={() => onSlot({ group: g.index, gem: i + 1, current: { name: s.name, support: s.support }, taken })}
+                    aria-label={`${s.name}: change this support`}
+                    {...hoverTip(
+                      `gem:${g.index}:${i}:${s.name}:${s.level}:${s.quality}`,
+                      () => api.gemTooltip({ group: g.index, gem: i + 1 }),
+                      s.icon ? <SpriteIcon sprite={s.icon} size={56} /> : undefined,
+                    )}
+                  >
+                    {s.icon ? <SpriteIcon sprite={s.icon} size={30} /> : <span className="dot" />}
+                    <span className="support-slot-name">{s.name}</span>
+                  </button>
+                );
+              })}
+              {canSupport &&
+                Array.from({ length: Math.max(0, SUPPORT_SLOTS - supports.length) }, (_, k) => (
+                  <button
+                    key={`empty${k}`}
+                    className="support-slot empty"
+                    onClick={() => onSlot({ group: g.index, support: true, taken })}
+                    title="Add a support gem"
+                    aria-label="Add a support gem"
+                  >
+                    <span className="support-slot-plus">+</span>
+                    <span className="support-slot-name muted">Support</span>
+                  </button>
+                ))}
             </div>
           </div>
         );
