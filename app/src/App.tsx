@@ -79,7 +79,9 @@ function HistoryButtons() {
   );
 }
 
-export const APP_NAME = "PoE 2 Companion";
+/** Test builds (private channel) carry their own name, so they are told apart from the public app. */
+export const IS_TEST = import.meta.env.VITE_POE2C_TEST === "1";
+export const APP_NAME = IS_TEST ? "PoE 2 Companion Test" : "PoE 2 Companion";
 
 // Pages that work without an open build (the atlas and overlays belong to the account, not a build).
 const NO_BUILD_NEEDED = new Set(["endgame", "overlays"]);
@@ -668,7 +670,13 @@ export function App() {
       <header className="topbar">
         <div className="brand">
           <LogoMark />
-          <span className="brand-name">{APP_NAME}</span>
+          <span className="brand-name">PoE 2 Companion</span>
+          {/* Kept when the name is hidden (narrow window): a test copy is always told apart */}
+          {IS_TEST && (
+            <span className="brand-test" title="Test version (private channel)">
+              Test
+            </span>
+          )}
           <EngineBadge />
         </div>
         <TabBar

@@ -211,6 +211,15 @@ button:focus:not(:focus-visible) {
 .brand svg {
   flex: 0 0 auto;
 }
+.brand-test {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #1a1206;
+  background: var(--accent);
+  border-radius: 999px;
+}
 .brand-name {
   font-weight: 600;
   font-size: 15px;

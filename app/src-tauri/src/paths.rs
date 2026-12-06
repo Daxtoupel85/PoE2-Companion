@@ -6,9 +6,18 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::Duration;
 
-/// %APPDATA%\fr.pobstudio.app (engines, atlas, logs, overlay settings).
+/// Identifier of this build: "fr.pobstudio.app", or the test builds' own one (POE2C_APP_ID, set by release.mjs for
+/// the private channel), so a test copy installs and keeps its settings apart from the public one.
+pub const APP_ID: &str = match option_env!("POE2C_APP_ID") {
+    Some(id) => id,
+    None => "fr.pobstudio.app",
+};
+/// Test builds (private channel)
+pub const IS_TEST: bool = option_env!("POE2C_APP_ID").is_some();
+
+/// %APPDATA%\<APP_ID> (engines, atlas, logs, overlay settings).
 pub fn app_data() -> Option<PathBuf> {
-    std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("fr.pobstudio.app"))
+    std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join(APP_ID))
 }
 
 /// Writes a file through a temporary file then a rename: a crash or a reader never sees half a file.

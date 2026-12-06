@@ -136,12 +136,13 @@ fn problem_report(app_version: &str) -> String {
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
         .unwrap_or_default();
     let mut text = format!(
-        "PoE 2 Companion {}
+        "PoE 2 Companion{} {}
 Path of Building engine {} ({})
 {}
 
 --- last log lines ---
 {}",
+        if paths::IS_TEST { " Test" } else { "" },
         app_version,
         info.version,
         info.source,

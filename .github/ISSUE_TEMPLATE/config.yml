@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help
+    url: https://github.com/Daxtoupel85/PoE2-Companion/discussions/categories/q-a
+    about: Ask how something works, or get help with the app.
+  - name: Share a build or talk about the app
+    url: https://github.com/Daxtoupel85/PoE2-Companion/discussions
+    about: General discussion, builds made with the app, ideas still taking shape.
+  - name: Security problem
+    url: https://github.com/Daxtoupel85/PoE2-Companion/security/advisories/new
+    about: Please report security problems privately, not in a public issue.

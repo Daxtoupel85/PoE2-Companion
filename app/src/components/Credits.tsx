@@ -2,6 +2,7 @@
 // trademark notice. The engine's licence (engine/LICENSE.md) asks for the credit; it stays one click away.
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
+import { openFeedback } from "../feedback";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Modal } from "./ui";
 
@@ -52,6 +53,9 @@ export function Footer() {
         </span>
         <span className="grow" />
         {version && <span className="footer-version">v{version}</span>}
+        <button className="footer-link" onClick={() => void openFeedback("bug")} title="Report a bug or an odd number on GitHub (your version is filled in)">
+          Send feedback
+        </button>
         <button className="footer-link" onClick={() => setOpen(true)}>
           Credits and licences
         </button>

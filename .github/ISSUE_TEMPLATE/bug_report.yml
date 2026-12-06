@@ -1,0 +1,45 @@
+name: Bug report
+description: Something does not work, or a number looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Numbers come from the Path of Building engine: if a number looks
+        wrong, please check whether Path of Building shows the same one, and say so below.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Settings → Updates, or bottom right of the window. Filled in when you use Send feedback in the app.
+      placeholder: "PoE 2 Companion 0.2.0, Path of Building 0.23.1"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: build
+    attributes:
+      label: Build code
+      description: If it is about a build or its numbers. In the app, open the build menu → Export this build → Copy code.
+      render: text
+  - type: dropdown
+    id: pob
+    attributes:
+      label: Does Path of Building show the same thing?
+      options:
+        - Not about numbers
+        - "Yes, PoB shows the same"
+        - "No, PoB shows something else"
+        - I did not check
+  - type: textarea
+    id: report
+    attributes:
+      label: Error report
+      description: Optional. Settings → Help → Copy report, then paste it here (versions and recent errors, no builds, no account).
+      render: text

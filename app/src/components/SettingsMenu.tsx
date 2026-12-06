@@ -8,6 +8,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import * as api from "../api";
 import { Modal, confirmAction } from "./ui";
 import { useStore } from "../store";
+import { openFeedback } from "../feedback";
 
 // ---------- Updates, checked together and shared by the banner, the gear and the settings ----------
 
@@ -237,6 +238,7 @@ function Settings() {
       <PobVersions u={u} />
       <section className="settings-sec">
         <h4>Help</h4>
+        <Feedback />
         <ProblemReport />
       </section>
       <InterfaceReset />
@@ -498,6 +500,29 @@ function InterfaceReset() {
         </button>
       </div>
     </section>
+  );
+}
+
+/** Bug reports, ideas and questions go to the public repository (issue forms with the versions filled in). */
+function Feedback() {
+  return (
+    <div className="settings-row">
+      <div>
+        <div className="settings-title">Send feedback</div>
+        <div className="muted small">Opens a form on GitHub with your app version filled in. You read it before posting.</div>
+      </div>
+      <div className="settings-actions">
+        <button className="link" onClick={() => void openFeedback("discuss")}>
+          Ask a question
+        </button>
+        <button className="btn" onClick={() => void openFeedback("idea")}>
+          Suggest an idea
+        </button>
+        <button className="btn" onClick={() => void openFeedback("bug")}>
+          Report a bug
+        </button>
+      </div>
+    </div>
   );
 }
 

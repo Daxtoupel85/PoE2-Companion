@@ -54,6 +54,32 @@ const run = (cmd, a, opts = {}) => execFileSync(cmd, a, { stdio: "inherit", cwd:
 const out = (cmd, a, opts = {}) => execFileSync(cmd, a, { cwd: app, encoding: "utf8", ...opts }).trim();
 
 if (!fs.existsSync(keyFile)) fail(`Signing key missing: ${keyFile} (npx tauri signer generate --ci -w "${keyFile}")`);
+// The key's password (scripts/set-signing-password.ps1), kept encrypted for this Windows account (DPAPI). Never printed.
+const passwordFile = path.join(home, ".poe2-companion", "signing-password.dpapi");
+const signingPassword = fs.existsSync(passwordFile)
+  ? execFileSync(
+      "powershell",
+      ["-NoProfile", "-NonInteractive", "-Command", `$s = Get-Content -LiteralPath '${passwordFile.replace(/'/g, "''")}' | ConvertTo-SecureString; [Console]::Out.Write([Net.NetworkCredential]::new('', $s).Password)`],
+      { encoding: "utf8" },
+    )
+  : "";
+const signingEnv = { TAURI_SIGNING_PRIVATE_KEY: fs.readFileSync(keyFile, "utf8"), TAURI_SIGNING_PRIVATE_KEY_PASSWORD: signingPassword };
+// Before a long build: the key opens with this password (signs a small test file)
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "poe2c-sign-"));
+  const probe = path.join(dir, "probe.txt");
+  fs.writeFileSync(probe, "signing check");
+  try {
+    execFileSync("npx", ["tauri", "signer", "sign", probe], { cwd: app, shell: process.platform === "win32", stdio: "ignore", env: { ...process.env, ...signingEnv } });
+    if (!fs.existsSync(`${probe}.sig`)) throw new Error("no signature");
+  } catch {
+    fail(`The signing key does not open${signingPassword ? " with the stored password" : " without a password"}: run scripts/set-signing-password.ps1 again, or check ${passwordFile}.`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  console.log(`Signing key OK (${signingPassword ? "password protected" : "no password"}).`);
+  if (args.includes("--check-key")) process.exit(0);
+}
 if (isPublic && !/^\d+\.\d+\.\d+$/.test(bump)) fail("A public release takes the exact version tested on the private channel (x.y.z).");
 // Public versions start at 0.2.0 (0.1.x were private test versions only)
 if (isPublic) {
@@ -100,26 +126,39 @@ setVersion("package.json", /"version": "[^"]+"/, `"version": "${version}"`);
 console.log(`Version ${conf.version} -> ${version}`);
 
 // 2. Build and sign (the private token is built into the exe, never written in the project)
+// Test builds (private channel) are a separate app: own name, identifier (install folder, settings, WebView data)
+// and a "Test" badge, so they install next to the public app. Builds folders stay shared.
+const TEST_ID = `${conf.identifier}.test`;
+const productName = isPublic ? conf.productName : `${conf.productName} Test`;
 const channelEnv = isPublic
-  ? { POE2C_UPDATE_TOKEN: "", POE2C_UPDATE_PUBLIC: "1", POE2C_UPDATE_REPO: REPO }
-  : { POE2C_UPDATE_TOKEN: token, POE2C_UPDATE_PUBLIC: "", POE2C_UPDATE_REPO: REPO };
-run("npx", ["tauri", "build"], {
-  env: {
-    ...process.env,
-    ...channelEnv,
-    TAURI_SIGNING_PRIVATE_KEY: fs.readFileSync(keyFile, "utf8"),
-    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: "",
-  },
-});
+  ? { POE2C_UPDATE_TOKEN: "", POE2C_UPDATE_PUBLIC: "1", POE2C_UPDATE_REPO: REPO, POE2C_APP_ID: "", VITE_POE2C_TEST: "" }
+  : { POE2C_UPDATE_TOKEN: token, POE2C_UPDATE_PUBLIC: "", POE2C_UPDATE_REPO: REPO, POE2C_APP_ID: TEST_ID, VITE_POE2C_TEST: "1" };
+const buildArgs = ["tauri", "build"];
+let overrideDir = null;
+if (!isPublic) {
+  overrideDir = fs.mkdtempSync(path.join(os.tmpdir(), "poe2c-conf-"));
+  const override = path.join(overrideDir, "test.json");
+  const windows = conf.app.windows.map((w, i) => (i === 0 ? { ...w, title: productName } : w));
+  fs.writeFileSync(override, JSON.stringify({ productName, mainBinaryName: productName, identifier: TEST_ID, app: { windows } }));
+  buildArgs.push("--config", override);
+}
+// option_env! needs the variable unset (not empty) for the public build
+const env = { ...process.env, ...channelEnv, ...signingEnv };
+for (const k of ["POE2C_APP_ID", "VITE_POE2C_TEST"]) if (!env[k]) delete env[k];
+try {
+  run("npx", buildArgs, { env });
+} finally {
+  if (overrideDir) fs.rmSync(overrideDir, { recursive: true, force: true });
+}
 const nsis = path.join(app, "src-tauri", "target", "release", "bundle", "nsis");
-const installer = fs.readdirSync(nsis).find((f) => f.includes(`_${version}_`) && f.endsWith("-setup.exe"));
+const installer = fs.readdirSync(nsis).find((f) => f.startsWith(`${productName}_${version}_`) && f.endsWith("-setup.exe"));
 if (!installer) fail(`Installer for ${version} not found in ${nsis}`);
 const sigFile = path.join(nsis, `${installer}.sig`);
 if (!fs.existsSync(sigFile)) fail(`Signature missing: ${sigFile}`);
 const signature = fs.readFileSync(sigFile, "utf8").trim();
 // Same name for every version: https://github.com/<repo>/releases/latest/download/PoE2-Companion-setup.exe always
 // gives the newest installer
-const assetName = "PoE2-Companion-setup.exe";
+const assetName = isPublic ? "PoE2-Companion-setup.exe" : "PoE2-Companion-Test-setup.exe";
 const asset = path.join(nsis, assetName);
 fs.copyFileSync(path.join(nsis, installer), asset);
 
