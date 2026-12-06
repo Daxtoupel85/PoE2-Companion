@@ -7,6 +7,7 @@
 // plain coloured dot (level of detail).
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { dimmed, sheetFor, sheetListeners, type Sprite } from "./sprites";
+import type { JewelRadius, JewelRing } from "../api";
 
 export interface TreeNodeArt {
   icon?: string;
@@ -30,6 +31,10 @@ export interface TreeNode {
   asc: string | null;
   attr?: boolean;
   unlock?: number[];
+  /** Jewel socket without a radius ring (charm, cluster, Sinister sockets). */
+  noRadius?: boolean;
+  /** Sinister socket, granted by the Voices jewel. */
+  sinister?: boolean;
   art?: TreeNodeArt;
 }
 
@@ -99,7 +104,19 @@ export interface TreeView {
   focus?: Set<number>;
   /** Jewels socketed in the tree: socket node id -> picture URL. */
   jewels?: Map<number, string>;
+  /** Nodes granted by items (Voices' Sinister sockets…): drawn as allocated. */
+  granted?: Set<number>;
+  /** Jewel radius rings, Intuitive Leap-like keystone rings, and every radius (hover preview). */
+  rings?: JewelRing[];
+  leapRings?: { node: number; outer: number }[];
+  radii?: JewelRadius[];
 }
+
+// Ring tints of Timeless jewels (by conqueror), the others are neutral as in PoB.
+const CONQUEROR: Record<string, string> = {
+  vaal: "232,84,64", karui: "236,140,58", maraketh: "232,200,96", templar: "240,214,140",
+  eternal: "190,220,255", kalguur: "96,170,255", kalguuran: "96,170,255", abyss: "110,210,120",
+};
 
 // Jewel pictures, loaded once; the tree redraws when one arrives.
 const jewelImages = new Map<string, HTMLImageElement>();
@@ -141,6 +158,7 @@ const C = {
   ws1: "#e0464a",
   ws2: "#3fd07a",
   focus: "#ffd27a",
+  sinister: "#b884ff",
 };
 
 const FALLBACK_SIZE: Record<string, number> = { Normal: 37, Notable: 54, Keystone: 82, Socket: 76, ClassStart: 0, AscendClassStart: 50 };
@@ -402,6 +420,61 @@ function TreeCanvasImpl({ data, view, onHover: onHoverProp, onClick: onClickProp
       ctx.stroke(edgePaths[layer]);
     }
 
+    // 4b. Jewel radius rings (PoB: allocated sockets with a radius jewel, From Nothing on its keystones,
+    // Intuitive Leap-like rings on allocated keystones), then every radius around a hovered socket.
+    const shaded = (x: number, y: number, outer: number, inner: number, rgb: string) => {
+      if (!inView(x, y, outer)) return;
+      const band = (r: number, toward: number) => {
+        const g = ctx.createRadialGradient(x, y, Math.min(r, toward), x, y, Math.max(r, toward));
+        const edge = `rgba(${rgb},0.26)`, clear = `rgba(${rgb},0)`;
+        g.addColorStop(0, toward < r ? clear : edge);
+        g.addColorStop(1, toward < r ? edge : clear);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, Math.max(r, toward), 0, Math.PI * 2);
+        ctx.arc(x, y, Math.min(r, toward), 0, Math.PI * 2, true);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(${rgb},0.75)`;
+        ctx.lineWidth = Math.max(5, 1.4 * px);
+        ctx.stroke();
+      };
+      band(outer, outer * 0.86);
+      if (inner > 0) band(inner, Math.min(outer, inner * 1.14));
+    };
+    const neutral = "235,222,190";
+    for (const ring of view.rings ?? []) {
+      if (!ring.active) continue;
+      const sock = byId.get(ring.node);
+      if (!sock || !visibleIds.has(sock.id)) continue;
+      if (ring.keystones) {
+        for (const id of ring.keystones) {
+          const k = byId.get(id);
+          if (k) shaded(k.x, k.y, ring.outer, 150, neutral);
+        }
+      } else shaded(sock.x, sock.y, ring.outer, ring.inner, (ring.conqueror && CONQUEROR[ring.conqueror]) || neutral);
+    }
+    for (const lr of view.leapRings ?? []) {
+      const k = byId.get(lr.node);
+      if (k) shaded(k.x, k.y, lr.outer, 0, neutral);
+    }
+    const hov = hoverRef.current;
+    if (hov?.type === "Socket" && !hov.noRadius && view.radii) {
+      const ring = view.rings?.find((r) => r.node === hov.id);
+      ctx.lineWidth = Math.max(6, 1.6 * px);
+      for (const r of view.radii) {
+        const show = ring?.variable ? r.inner > 0 : r.inner === 0 && !r.increased === !ring?.increased;
+        if (!show) continue;
+        ctx.strokeStyle = r.col || "#ffffff";
+        for (const rad of r.inner > 0 ? [r.outer, r.inner] : [r.outer]) {
+          ctx.beginPath();
+          ctx.arc(hov.x, hov.y, rad, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+    }
+
     // 5. Nodes
     const ringW = Math.max(6, 2 * px);
     const dots = new Map<string, Path2D>();
@@ -410,7 +483,7 @@ function TreeCanvasImpl({ data, view, onHover: onHoverProp, onClick: onClickProp
       const r = nodeSize(n);
       const fr = n.art?.frameSize ?? r * 1.4;
       if (!inView(n.x, n.y, Math.max(fr, n.art?.effectSize ?? 0))) continue;
-      const alloc = view.alloc.has(n.id);
+      const alloc = view.alloc.has(n.id) || !!view.granted?.has(n.id);
       const prev = view.preview.has(n.id);
       const rem = view.removePreview.has(n.id);
       const hl = view.highlight.has(n.id) || !!view.focus?.has(n.id);
@@ -445,10 +518,25 @@ function TreeCanvasImpl({ data, view, onHover: onHoverProp, onClick: onClickProp
         ctx.arc(n.x, n.y, fr * 0.97, 0, Math.PI * 2);
         ctx.clip();
       }
+      // Sinister sockets look the same in every state: the ones Voices does not grant are faded
+      if (n.sinister && !alloc) ctx.globalAlpha = 0.4;
       const iconOk = sprite(n.art?.icon, n.x, n.y, r, r, !alloc);
       const state = alloc ? "alloc" : prev ? "path" : "unalloc";
       const frameOk = sprite(n.art?.frame?.[state] ?? n.art?.frame?.unalloc, n.x, n.y, fr, fr);
       if (round) ctx.restore();
+      ctx.globalAlpha = 1;
+      if (n.sinister && alloc) {
+        // granted by Voices: violet glow and ring
+        ctx.save();
+        ctx.shadowColor = C.sinister;
+        ctx.shadowBlur = 14;
+        ctx.strokeStyle = C.sinister;
+        ctx.lineWidth = ringW * 1.2;
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, fr * 0.95, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       if (!iconOk && !frameOk) {
         // Images not ready yet: plain circle
         ctx.beginPath();
@@ -589,7 +677,9 @@ function TreeCanvasImpl({ data, view, onHover: onHoverProp, onClick: onClickProp
           const n = pick(e.clientX - rect.left, e.clientY - rect.top);
           e.currentTarget.style.cursor = n ? "pointer" : "grab";
           if (n !== hoverRef.current) {
+            const redraw = n?.type === "Socket" || hoverRef.current?.type === "Socket";
             hoverRef.current = n;
+            if (redraw) requestDraw();
             onHover(n, n ? { x: e.clientX, y: e.clientY } : null);
           } else if (n) {
             onHover(n, { x: e.clientX, y: e.clientY });
@@ -606,6 +696,7 @@ function TreeCanvasImpl({ data, view, onHover: onHoverProp, onClick: onClickProp
         }}
         onMouseLeave={() => {
           drag.current = null;
+          if (hoverRef.current?.type === "Socket") requestDraw();
           hoverRef.current = null;
           onHover(null, null);
         }}

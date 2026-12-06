@@ -263,6 +263,12 @@ local function arcBetween(a, b, cx, cy, r)
   return { cx = r1(cx), cy = r1(cy), r = r, a1 = t1, a2 = t1 + d }
 end
 
+-- Jewel sockets without a radius ring in PoB: charm sockets, cluster sockets, Sinister (Voices) sockets.
+local function radiusless(n)
+  return n.name == "Charm Socket" or n.containJewelSocket == true or (n.expansionJewel and n.expansionJewel.size ~= 2)
+    or n.noRadius or n.sinister or false
+end
+
 -- Static tree data (positions, links, texts, visuals). Cached per version.
 -- Visuals are sprite names; "sprites" gives for each one the texture file
 -- (PoB's .dds.zst), the layer (1 = first) and the optional rectangle within the layer.
@@ -313,6 +319,7 @@ function S.treeData()
         id = id, x = r1(n.x), y = r1(n.y), type = n.type, name = n.dn or "",
         stats = copyArr(n.sd), asc = n.ascendancyName, attr = n.isAttribute or nil,
         unlock = unlock, reminder = n.reminderText and copyArr(n.reminderText) or nil,
+        noRadius = (n.type == "Socket" and radiusless(n)) or nil, sinister = n.sinister and true or nil,
         art = {
           icon = use(n.icon), size = ts.width,
           frame = overlayName and { unalloc = use(overlayName), path = use(overlayName), alloc = use(overlayName) }
@@ -401,17 +408,58 @@ function S.treeState()
   local granted = arr()
   local env = build.calcsTab.mainEnv
   for id in pairs(env and env.grantedPassives or {}) do granted[#granted + 1] = id end
-  -- Jewels socketed in the tree (shown in their socket on the canvas)
-  local jewels = arr()
+  -- Jewels socketed in the tree (shown in their socket on the canvas), with their radius ring as PoB draws it
+  -- (PassiveTreeView): radius x PassiveTreeJewelDistanceMultiplier, in tree units.
+  local D = build.data or data
+  local mult = D.gameConstants["PassiveTreeJewelDistanceMultiplier"] or 1
+  local jewels, rings = arr(), arr()
   local itemsTab = build.itemsTab
   for nodeId, slot in pairs(itemsTab.sockets or {}) do
     local item = slot.selItemId and slot.selItemId ~= 0 and itemsTab.items[slot.selItemId]
     if item then
       jewels[#jewels + 1] = { node = nodeId, id = slot.selItemId, name = item.title or item.name, baseName = item.baseName, rarity = item.rarity }
+      local node = spec.nodes[nodeId]
+      if node and item.jewelRadiusIndex and not radiusless(node) then
+        local idx = spec:GetJewelRadiusIndex(item)
+        local rad = D.jewelRadius[idx]
+        if rad then
+          local ring = {
+            node = nodeId, outer = rad.outer * mult, inner = rad.inner * mult, active = node.alloc and true or false,
+            variable = item.jewelRadiusLabel == "Variable" or nil, increased = (idx ~= item.jewelRadiusIndex) or nil,
+          }
+          local jd = item.jewelData or {}
+          if item.title == "From Nothing" and jd.fromNothingKeystones then
+            ring.keystones = arr()
+            for key in pairs(jd.fromNothingKeystones) do
+              local k = spec.tree.keystoneMap[key]
+              if k then ring.keystones[#ring.keystones + 1] = k.id end
+            end
+          end
+          local cq = jd.conqueredBy and jd.conqueredBy.conqueror and jd.conqueredBy.conqueror.type
+          if cq then ring.conqueror = cq end
+          rings[#rings + 1] = ring
+        end
+      end
     end
+  end
+  -- Other sources of Intuitive Leap-like allocation (ascendancy nodes): a ring on every allocated keystone
+  local leapRings = arr()
+  for _, eff in ipairs(spec.intuitiveLeapLikeNodes or {}) do
+    local rad = D.jewelRadius[eff.radiusIndex]
+    if rad and eff.from == "Keystone" then
+      for name, k in pairs(spec.tree.keystoneMap) do
+        if k and spec.allocNodes[k.id] and name == k.name and k.x then leapRings[#leapRings + 1] = { node = k.id, outer = rad.outer * mult } end
+      end
+    end
+  end
+  -- Every radius, for the preview when hovering a socket
+  local radii = arr()
+  for i, r in ipairs(D.jewelRadius) do
+    radii[i] = { outer = r.outer * mult, inner = r.inner * mult, label = r.label, increased = r.increased or nil, col = (r.col or ""):gsub("^%^x", "#") }
   end
   return {
     alloc = alloc, ws1 = ws1, ws2 = ws2, overrides = overrides, granted = granted, jewels = jewels,
+    rings = rings, leapRings = leapRings, radii = radii,
     classId = spec.curClassId, className = spec.curClassName,
     ascId = spec.curAscendClassId or 0,
     ascName = (spec.curAscendClassName ~= "None") and spec.curAscendClassName or nil,
@@ -443,15 +491,21 @@ function S.nodeInfo(a)
   if not node then error("Unknown node: " .. tostring(a.id)) end
   local calcFunc, base = build.calcsTab:GetMiscCalculator(build)
   local path, removes = arr(), arr()
-  local single, whole
+  local single, whole, leap
   local granted = build.calcsTab.mainEnv.grantedPassives[node.id]
-  if node.alloc then
+  if granted then
+    -- granted by an item (Voices' Sinister sockets…): the engine counts it as allocated, it cannot be removed
+    single = compareLines(base, calcFunc({ removeNodes = { [node.id] = true } }))
+  elseif node.alloc then
     local set = {}
     for _, d in ipairs(node.depends or {}) do set[d] = true; removes[#removes + 1] = d.id end
     single = compareLines(base, calcFunc({ removeNodes = { [node] = true } }))
     if #removes > 1 then whole = compareLines(base, calcFunc({ removeNodes = set }), #removes) end
-  elseif granted then
-    single = compareLines(base, calcFunc({ removeNodes = { [node.id] = true } }))
+  elseif node.path and #(node.intuitiveLeapLikesAffecting or {}) > 0 then
+    -- In the radius of an Intuitive Leap-like effect (From Nothing…): PoB allocates the node alone, no path
+    leap = true
+    path[1] = node.id
+    single = compareLines(base, calcFunc({ addNodes = { [node] = true } }))
   elseif node.path then
     local set = {}
     for _, p in ipairs(node.path) do set[p] = true; path[#path + 1] = p.id end
@@ -469,7 +523,7 @@ function S.nodeInfo(a)
   return {
     id = node.id, name = node.dn, type = node.type, stats = copyArr(node.sd), jewel = jewel,
     alloc = node.alloc and true or false, granted = granted and true or false,
-    reachable = (node.path ~= nil) or node.alloc or false,
+    reachable = (node.path ~= nil) or node.alloc or false, leap = leap,
     path = path, removes = removes,
     single = single or arr(), whole = whole,
   }
@@ -906,7 +960,10 @@ function S.items()
       if slot.nodeId then
         local n = build.spec.nodes[slot.nodeId]
         nodeName = n and n.dn
-        if not (n and n.alloc) and not item then goto continue end
+        -- allocated sockets, and sockets granted by an item (Voices' Sinister sockets)
+        local env = build.calcsTab.mainEnv
+        local granted = env and env.grantedPassives and env.grantedPassives[slot.nodeId]
+        if not (n and n.alloc) and not granted and not item then goto continue end
       end
       slots[#slots + 1] = {
         name = slot.slotName, label = slot.label or slot.slotName, itemId = item and sel or nil,

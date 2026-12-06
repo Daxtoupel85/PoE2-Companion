@@ -156,6 +156,12 @@ export interface TreeState {
   granted: number[];
   /** Jewels socketed in the tree: socket node id and the item */
   jewels: { node: number; id: number; name: string; baseName: string; rarity: string }[];
+  /** Radius rings of the socketed jewels (tree units), as PoB draws them. */
+  rings?: JewelRing[];
+  /** Intuitive Leap-like rings on allocated keystones (ascendancy nodes). */
+  leapRings?: { node: number; outer: number }[];
+  /** Every jewel radius, for the preview on a hovered socket. */
+  radii?: JewelRadius[];
   classId: number;
   className: string;
   ascId: number;
@@ -165,6 +171,31 @@ export interface TreeState {
   version: string;
   /** Current passive tree version: `version` differs on a build made on an older tree. */
   latestVersion?: string;
+}
+
+export interface JewelRing {
+  /** Socket node. */
+  node: number;
+  outer: number;
+  inner: number;
+  /** The socket is allocated: the ring is drawn. */
+  active: boolean;
+  /** Thread of Hope-like jewel (annulus). */
+  variable?: boolean;
+  /** Radius raised by a Time-Lost radius upgrade. */
+  increased?: boolean;
+  /** From Nothing: the ring is drawn on these keystones instead. */
+  keystones?: number[];
+  /** Timeless jewel conqueror (tints the ring). */
+  conqueror?: string;
+}
+
+export interface JewelRadius {
+  outer: number;
+  inner: number;
+  label: string;
+  col: string;
+  increased?: boolean;
 }
 
 export interface CompareLine {
@@ -180,6 +211,8 @@ export interface NodeInfo {
   alloc: boolean;
   granted: boolean;
   reachable: boolean;
+  /** In the radius of From Nothing or another Intuitive Leap-like effect: allocated alone, without a path. */
+  leap?: boolean;
   path: number[];
   removes: number[];
   single: CompareLine[];

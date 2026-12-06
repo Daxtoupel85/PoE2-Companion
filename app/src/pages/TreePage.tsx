@@ -138,6 +138,10 @@ export function TreePage() {
       ws1: new Set(state?.ws1 ?? []),
       ws2: new Set(state?.ws2 ?? []),
       jewels: jewelMap(state?.jewels),
+      granted: new Set(state?.granted ?? []),
+      rings: state?.rings,
+      leapRings: state?.leapRings,
+      radii: state?.radii,
       mode,
       focus: new Set(focus ? [focus.id] : []),
     }),
@@ -196,6 +200,7 @@ export function TreePage() {
     }
     if (node.type === "AscendClassStart") return;
     const isAlloc = alloc.has(node.id);
+    if (state?.granted.includes(node.id)) return; // granted by an item (Voices' Sinister sockets): not removable
     if (!isAlloc && mode > 0 && (node.type === "Keystone" || node.type === "Socket" || node.asc)) {
       store.setError(`This type of node cannot be allocated with weapon set ${mode} points.`);
       return;
@@ -515,12 +520,12 @@ function NodeTooltip({
         <div className="node-tip-calc">
           {!info ? (
             <span className="muted small">Calculating…</span>
-          ) : !info.reachable ? (
+          ) : !info.reachable && !info.granted ? (
             <span className="muted small">Not connected to your tree.</span>
           ) : (
             <>
               <CompareBlock
-                title={alloc ? "Remove this node" : info.granted ? "Granted by an item; removing it would give" : "Allocate this node"}
+                title={info.granted ? "Granted by an item; without it" : alloc ? "Remove this node" : "Allocate this node"}
                 lines={info.single}
               />
               {info.whole && (
@@ -529,7 +534,13 @@ function NodeTooltip({
                   lines={info.whole}
                 />
               )}
-              <div className="muted small hint">{alloc ? "Click: remove" : `Click: allocate (${info.path.length} point${info.path.length > 1 ? "s" : ""})`}</div>
+              {info.granted ? (
+                <div className="muted small hint">Granted by an item</div>
+              ) : info.leap && !alloc ? (
+                <div className="muted small hint">Click: allocate (1 point, no path needed)</div>
+              ) : (
+                <div className="muted small hint">{alloc ? "Click: remove" : `Click: allocate (${Math.max(1, info.path.length)} point${info.path.length > 1 ? "s" : ""})`}</div>
+              )}
             </>
           )}
         </div>

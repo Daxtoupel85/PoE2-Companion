@@ -42,6 +42,17 @@ pub fn is_link(text: &str) -> bool {
 
 /// Downloads the build code behind a link.
 pub fn fetch_code(link: &str) -> Result<String, String> {
+    // poe.ninja (PoE 2) character pages: their data is only served to poe.ninja's own site, but the page shows the
+    // character's build code, ready to copy.
+    let l = link.trim().to_ascii_lowercase();
+    if l.contains("poe.ninja/") && !l.contains("/poe2/") && !l.contains("poe.ninja/pob/") {
+        return Err("This is a Path of Exile 1 page on poe.ninja. Use the Path of Exile 2 pages (poe.ninja/poe2/…).".into());
+    }
+    if l.contains("poe.ninja/") && l.contains("/builds/") && l.contains("/character/") {
+        return Err("poe.ninja does not let apps read character pages. On the page, copy the code under \
+             \"Import Code for Path of Building\" and paste it here: the whole character comes in (tree, items, gems)."
+            .into());
+    }
     let url = raw_url(link).ok_or_else(|| {
         "This link is not from a build site the app knows: pobb.in, poe.ninja, Maxroll, poe2db, Pastebin or Rentry. \
          Paste the build code itself instead."
