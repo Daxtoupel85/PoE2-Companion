@@ -1,0 +1,300 @@
+{
+ "AtlasExpeditionNotable8": {
+  "name": "Strategic Advantage",
+  "options": [
+   "Explosives only wait for 50% of Monsters to be slain before continuing",
+   "Runic Monsters spawn with an additional 20% of Life missing"
+  ]
+ },
+ "AtlasExpeditionNotable1": {
+  "name": "Cultivate the Sea",
+  "options": [
+   "Water",
+   "Mountain",
+   "Grass",
+   "Forest",
+   "Swamp",
+   "Desert"
+  ]
+ },
+ "AtlasAbyssNotable8": {
+  "name": "Balance of Power",
+  "options": [
+   "Amanamu",
+   "Kurgal",
+   "Ulaman",
+   "Any Faction"
+  ]
+ },
+ "AtlasRogueExilesNotable12": {
+  "name": "Legendary Duels",
+  "options": [
+   "Weapons",
+   "Armour",
+   "Jewellery"
+  ]
+ },
+ "AtlasContentTypeSelector1": {
+  "name": "The Chosen Path",
+  "options": [
+   "Essences",
+   "Rogue Exiles",
+   "Summoning Circles",
+   "Shrines",
+   "Strongboxes",
+   "Azmeri Spirits"
+  ]
+ },
+ "AtlasAzmeriSpiritNotable15": {
+  "name": "Unseen Rivers",
+  "options": [
+   "Primal Spirits",
+   "Wild Spirits",
+   "Vivid Spirits"
+  ]
+ },
+ "AtlasBiomeCityNotable10": {
+  "name": "History of the Faridun",
+  "options": [
+   "Desert",
+   "Mountain"
+  ]
+ },
+ "AtlasShrinesNotable11": {
+  "name": "Divined Blessing",
+  "options": [
+   "Seeking Shrines",
+   "Enlightening Shrines",
+   "Gloom Shrines"
+  ]
+ },
+ "AtlasBiomeSwampNotable4": {
+  "name": "Swamp Mastery",
+  "options": [
+   "25% chance Chaos Orbs drop as Exalted Orbs",
+   "10% chance Exalted Orbs drop as Chaos Orbs",
+   "6% increased Pack Size"
+  ]
+ },
+ "AtlasExpeditionNotable9_": {
+  "name": "Expanding Territory",
+  "options": [
+   "10% chance for an additional Verisium Remnant Encounter",
+   "25% increased chance of Expedition Encounters"
+  ]
+ },
+ "AtlasBiomeWaterNotable4": {
+  "name": "Water Mastery",
+  "options": [
+   "Chests contain 15% increased Currency",
+   "Chests contain 15% increased Jewellery",
+   "50% increased Gold found"
+  ]
+ },
+ "AtlasBiomeDesertNotable4": {
+  "name": "Desert Mastery",
+  "options": [
+   "15% chance base Regal Orbs drop as Alchemy Orbs",
+   "15% chance Alchemy Orbs drop as base Regal Orbs",
+   "15% increased Effectiveness of Monsters"
+  ]
+ },
+ "AtlasMagicMonsterNotable6": {
+  "name": "Evolving Throngs",
+  "options": [
+   "Magic Monster Packs have 15% chance to have an additional Modifier",
+   "10% increased Magic Pack Size"
+  ]
+ },
+ "AtlasEssenceNotable12": {
+  "name": "Corrupted Lattices",
+  "options": [
+   "Corrupting Essence Monsters cannot immediately release them and will always change their Essences",
+   "Corrupted Essence Monsters have 25% chance to be Duplicated when released",
+   "Corrupting Essence Monsters Corrupts them an additional time",
+   "When Corrupting Rare Essence Monsters immediately releases them they are instead immediately killed"
+  ]
+ },
+ "AtlasRitualNotable2": {
+  "name": "Invigorated Sacrifices",
+  "options": [
+   "Revived monsters from Rituals have 5% reduced penalty to Tribute granted",
+   "Ritual Altars offer 10% increased number of Favours / Skills from Ritual Altars deal 50% increased Damage",
+   "Revived monsters from Rituals have 20% increased Toughness and 10% increased Damage for each time they have been Revived / Revived monsters from Rituals have 50% reduced penalty to Tribute granted"
+  ]
+ },
+ "AtlasAzmeriSpiritNotable17": {
+  "name": "On the Wind",
+  "options": [
+   "Azmeri Spirits have 50% increased Movement Speed",
+   "Azmeri Spirits no longer dematerialise when there are no players nearby"
+  ]
+ },
+ "AtlasDeliriumNotable10": {
+  "name": "Recurring Nightmares",
+  "options": [
+   "Maps within the Delirium Fog have +30% additional Deliriousness",
+   "Delirium Fog spreads to +4 additional Maps"
+  ]
+ },
+ "AtlasEssenceNotable13": {
+  "name": "Crystalline Patterns",
+  "options": [
+   "Greater Essence of Battle and Perfect Essence of Battle",
+   "Greater Essence of Sorcery and Perfect Essence of Sorcery",
+   "Greater/Perfect Essence of Haste and Greater/Perfect Essence of Alacrity",
+   "Greater Essence of the Infinite and Perfect Essence of the Infinite",
+   "Greater Essence of Seeking and Perfect Essence of Seeking",
+   "Greater Essence of Opulence and Perfect Essence of Opulence",
+   "Greater Essence of Command and Perfect Essence of Command"
+  ]
+ },
+ "AtlasAbyssNotable9": {
+  "name": "Vile Treasures",
+  "options": [
+   "Abyssal Eyes",
+   "Omens",
+   "Lineage Supports"
+  ]
+ },
+ "AtlasRareNotable5": {
+  "name": "Nemesis Rising",
+  "options": [
+   "15% increased Effectiveness of Rare Monsters in your Maps",
+   "Rare Monsters have 30% increased chance of Monster Modifiers",
+   "Rare Monster Packs in your Maps have a 50% increased chance to have an Additional Rare Monster",
+   "10% increased Rarity of Items Dropped by Rare Monsters"
+  ]
+ },
+ "AtlasBiomeGrassNotable4": {
+  "name": "Grass Mastery",
+  "options": [
+   "10% chance Basic Currencies are upgraded to Greater Currencies",
+   "5% chance Greater Currencies are upgraded to Perfect Currencies",
+   "15% increased Effectiveness of Monsters"
+  ]
+ },
+ "AtlasStoneCircleNotable6": {
+  "name": "Blood on the Stones",
+  "options": [
+   "Summoning Circle Bosses are Powerful",
+   "Summoning Circle Runes are guarded by 2 Packs of Random Monsters"
+  ]
+ },
+ "AtlasAbyssNotable14__": {
+  "name": "Lord of the Pit",
+  "options": [
+   "Abyss Pits are scattered throughout Areas with Abysses",
+   "Abyssal Monsters have 10% increased Effectiveness for each closed Pit, up to 100%",
+   "Abysses have a 20% chance to contain an additional Abyss"
+  ]
+ },
+ "AtlasEssenceNotable11": {
+  "name": "Essence Dowsing",
+  "options": [
+   "Greater Essence of the Body and Perfect Essence of the Body",
+   "Greater Essence of the Mind and Perfect Essence of the Mind",
+   "Greater Essence of Enhancement and Perfect Essence of Enhancement",
+   "Greater Essence of Abrasion and Perfect Essence of Abrasion",
+   "Greater/Perfect Essence of Flames and Greater/Perfect Essence of Insulation",
+   "Greater/Perfect Essence of Ice and Greater/Perfect Essence of Thawing",
+   "Greater/Perfect Essence of Electricity and Greater/Perfect Essence of Grounding",
+   "Greater Essence of Ruin and Perfect Essence of Ruin"
+  ]
+ },
+ "AtlasBiomeCityNotable12": {
+  "name": "History of the Vaal",
+  "options": [
+   "Forest",
+   "Water"
+  ]
+ },
+ "AtlasRitualNotable6": {
+  "name": "Traveller's Woe",
+  "options": [
+   "Contaminated",
+   "Infested",
+   "Tainted",
+   "Smothered",
+   "Sapping"
+  ]
+ },
+ "AtlasRogueExilesNotable13": {
+  "name": "Well-equipped Opponents",
+  "options": [
+   "Strength",
+   "Dexterity",
+   "Intelligence"
+  ]
+ },
+ "AtlasBiomeMountainNotable4": {
+  "name": "Mountain Mastery",
+  "options": [
+   "50% increased Quantity of Tablets found",
+   "50% increased Quantity of Runes found",
+   "6% increased Rarity of Items found"
+  ]
+ },
+ "AtlasExpeditionNotable2_": {
+  "name": "Double or Nothing",
+  "options": [
+   "25% chance to add an additional Runic Modifier",
+   "Will not add Runic Modifiers",
+   "Adds a single Runic Modifier (no change)"
+  ]
+ },
+ "AtlasAzmeriSpiritNotable16__": {
+  "name": "Sacred Sap",
+  "options": [
+   "25% increased chance for Azmeri Spirits in your Maps to be Sacred Spirits",
+   "When a Monster is Possessed by a Sacred Spirit it is also Possessed by another random Spirit",
+   "50% increased Azmeri Spirit empowerment when defeating Spirit-Influenced Monsters"
+  ]
+ },
+ "AtlasExpeditionNotable6": {
+  "name": "Calculated Investment",
+  "options": [
+   "25% chance Verisium Remnants count as affected by a Power Rune",
+   "5% increased Experience from Monsters per Runic Modifier",
+   "1% increased Quantity of Items dropped by Monsters per Runic Modifier"
+  ]
+ },
+ "AtlasBiomeForestNotable4_": {
+  "name": "Forest Mastery",
+  "options": [
+   "50% increased chance to find Uncut Gems",
+   "50% increased chance to find Lineage Supports",
+   "15% increased Rare Monsters"
+  ]
+ },
+ "AtlasExpeditionNotable7_": {
+  "name": "Steady Development",
+  "options": [
+   "Remnant",
+   "Explosive"
+  ]
+ },
+ "AtlasBreachNotable6": {
+  "name": "Shape the Chains",
+  "options": [
+   "30% increased Effectiveness of Rare Breach Monsters",
+   "Breaches have 20% reduced Pack Size / 20% increased Effectiveness of Breach Monsters",
+   "Breaches have 15% increased Pack Size"
+  ]
+ },
+ "AtlasBiomeCityNotable11": {
+  "name": "History of the Ezomytes",
+  "options": [
+   "Grass",
+   "Swamp"
+  ]
+ },
+ "AtlasMonsterPackSizeSelector1": {
+  "name": "The Journey Ahead",
+  "options": [
+   "6% increased Pack Size",
+   "15% increased Effectiveness of Monsters in your Maps",
+   "10% increased Rarity of Items found in your Maps"
+  ]
+ }
+}

@@ -1,0 +1,22 @@
+# Secrets
+.env
+*.token
+
+# Dependances compilees localement
+scripts/.deps/
+
+# Tauri / Rust / front
+app/src-tauri/target/
+app/src-tauri/target-test/
+app/node_modules/
+app/dist/
+
+# Divers
+.DS_Store
+Thumbs.db
+*.log
+
+# Never commit keys or local assistant settings
+*.key
+*.pem
+.claude/settings.local.json

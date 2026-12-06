@@ -1,0 +1,1503 @@
+{
+  "patch": "0.5",
+  "generated": "2026-12-04",
+  "conventions": {
+    "match.tags": "PoE2 gem tags as shown in game (PoB stores them lower-case in Data/Gems.lua: spell, chaos, duration, projectile, minion, attack, melee, strike, slam, grenade, ammunition, meta, trigger, ...). Compare case-insensitively.",
+    "match.weapons": "Optional. PoB weaponTypes names from Data/Skills (Bow, Crossbow, Spear, Staff = Quarterstaff, One Hand Mace, Two Hand Mace, Talisman...).",
+    "stats.mod": "Item/jewel modifier text with numbers replaced by #, checked against the engine's own mod tables (Data/ModItem.lua, ModJewel.lua, ModVeiled.lua). 'uncertain': true = wording or availability not confirmed there.",
+    "stats.desecrated": "true = only available as a desecrated (Amanamu / Kurgal / Ulaman) modifier.",
+    "stats.where": "Where the mod can roll on rares (or desecrated). 'Jewel' = regular rare jewel. 'Heart of the Well' = unique jewel that rolls these. Not a list of uniques.",
+    "rule": "This file only says WHICH stats to test and why. Every value must be measured with the PoB engine; never show a number from here."
+  },
+  "sources": [
+    {
+      "url": "https://maxroll.gg/poe2/build-guides",
+      "what": "Index of 63 guides tagged 0.5.5 'The Forbidden Rites' (popularity / which archetypes exist)"
+    },
+    {
+      "url": "https://maxroll.gg/poe2/build-guides/essence-drain-lich-build-guide",
+      "what": "Chaos DoT spell stat priorities (levels, spell/chaos damage, Withered, curse magnitude, duration)"
+    },
+    {
+      "url": "https://maxroll.gg/poe2/build-guides/arc-stormweaver-build-guide",
+      "what": "Lightning hit spell priorities, Archmage mana scaling, shock magnitude, penetration"
+    },
+    {
+      "url": "https://maxroll.gg/poe2/build-guides/frostbolt-cast-on-crit-comet-oracle",
+      "what": "Cold spells + Cast on Critical: cold/spell levels first, crit chance and crit damage, cast speed"
+    },
+    {
+      "url": "https://maxroll.gg/poe2/build-guides/spark-comet-gemling-legionnaire-build-guide",
+      "what": "Spark/Comet triggered setup: mana cost efficiency, cast speed, Archon effect"
+    },
+    {
+      "url": "https://maxroll.gg/poe2/build-guides/minion-army-infernalist-build-guide",
+      "what": "Minion priorities: minion skill levels, spirit, minion damage/speed/crit jewel mods, Melee Splash belt"
+    },
+    {
+      "url": "https://maxroll.gg/poe2/build-guides/lightning-arrow-deadeye",
+      "what": "Bow attack priorities: bow base damage, projectile levels, flat attack damage, extra arrows"
+    },
+    {
+      "url": "https://maxroll.gg/poe2/build-guides/spiral-volley-poison-pathfinder",
+      "what": "Poison bow: poison scales from the hit, bow physical damage, damage with bows"
+    },
+    {
+      "url": "https://maxroll.gg/poe2/build-guides/flameblast-oil-grenade-gemling-build-guide",
+      "what": "Fire spell/ignite + grenade crossbow: fire spell levels, gain as extra fire, ignite magnitude, projectile levels, second grenade activation"
+    },
+    {
+      "url": "https://maxroll.gg/poe2/build-guides/oil-grenade-witchhunter-build-guide",
+      "what": "Grenade crossbow: physical crossbow, damage with crossbows, cooldown recovery, area"
+    },
+    {
+      "url": "https://maxroll.gg/poe2/build-guides/lightning-spear-amazon",
+      "what": "Spear projectile attacks: accuracy, crit chance/bonus, flat attack damage, spear/projectile levels"
+    },
+    {
+      "url": "https://maxroll.gg/poe2/build-guides/falling-thunder-martial-artist-build-guide",
+      "what": "Quarterstaff: crit chance/bonus, gain as extra elemental, melee skill levels, freeze for Herald of Ice"
+    },
+    {
+      "url": "https://maxroll.gg/poe2/build-guides/shield-wall-titan-endgame-build-guide",
+      "what": "Slam/warcry build that scales from armour, not weapon (example of a non-standard melee scaler)"
+    },
+    {
+      "url": "https://www.poebuilds.cc/poe2/author/palsteron",
+      "what": "Palsteron build list (titles + patch tags only): Falling Thunder Gemling 0.5, Flameblast Gemling 0.5.5, Grim Pillars totems"
+    },
+    {
+      "url": "https://www.poebuilds.cc/poe2/author/deadrabb1t",
+      "what": "DEADRABB1T build list (titles + patch tags only): Essence Drain / Contagion Lich, grenades Gemling 0.5.5, Spark, Comet"
+    },
+    {
+      "url": "https://www.poebuilds.cc/poe2/author/jungroan",
+      "what": "Jungroan build list (titles + patch tags only): Hollow Assault Whirling Assault 0.5, Ember Fusillade Gemling 0.5"
+    },
+    {
+      "url": "https://www.poebuilds.cc/poe2/author/ruetoo",
+      "what": "Ruetoo build list (titles + patch tags only): Galvanic Field / Stormblast Bolts Mercenary 0.5"
+    },
+    {
+      "url": "https://www.poebuilds.cc/poe2/author/dslily",
+      "what": "DSLily build list (titles + patch tags only): Flameblast Oil Grenade and Oil Barrage 0.5.5, grenade/Snipe Gemling 0.5"
+    },
+    {
+      "url": "engine/src/Data/ModItem.lua, ModJewel.lua, ModVeiled.lua, Gems.lua (local PoB-PoE2 engine)",
+      "what": "Exact modifier wording, which slots each mod rolls on, gem tag names"
+    }
+  ],
+  "archetypes": [
+    {
+      "id": "chaos-spell-dot",
+      "label": "Chaos damage-over-time spells",
+      "match": {
+        "tags": [
+          "Spell",
+          "Chaos",
+          "Duration"
+        ],
+        "skills": [
+          "Essence Drain",
+          "Contagion",
+          "Dark Effigy",
+          "Hexblast",
+          "Soulrend",
+          "Wither"
+        ]
+      },
+      "stats": [
+        {
+          "mod": "+# to Level of all Chaos Spell Skills",
+          "why": "Gem level raises the skill's base damage, the strongest single upgrade on the weapon",
+          "where": [
+            "Wand",
+            "Staff"
+          ]
+        },
+        {
+          "mod": "+# to Level of all Spell Skills",
+          "why": "Same effect as above and also levels utility spells and curses",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet"
+          ]
+        },
+        {
+          "mod": "#% increased Spell Damage",
+          "why": "Generic multiplier that applies to spell damage over time",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Chaos Damage",
+          "why": "Adds to the same increased pool as spell damage",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Ring",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Withered Magnitude",
+          "why": "Withered makes enemies take more chaos damage, a separate multiplier",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Curse Magnitudes",
+          "why": "Stronger Despair means lower enemy chaos resistance",
+          "where": [
+            "Jewel",
+            "Focus (desecrated)"
+          ]
+        },
+        {
+          "mod": "#% increased Skill Effect Duration",
+          "why": "Longer debuffs for more total damage and easier upkeep, and Contagion has more time to spread",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Cast Speed",
+          "why": "Lets you apply and refresh DoTs faster on packs and bosses",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet",
+            "Ring",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "Gain #% of Damage as Extra Chaos Damage",
+          "why": "Late-game damage source; the engine should confirm how much reaches the DoT and how much only adds to the hits",
+          "where": [
+            "Staff",
+            "Heart of the Well"
+          ],
+          "desecrated": true
+        },
+        {
+          "mod": "#% increased Mana Regeneration Rate",
+          "why": "These builds cast a lot and are often mana-limited",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet",
+            "Ring",
+            "Jewel"
+          ]
+        }
+      ],
+      "notes": "Damage over time cannot crit and penetration only works on hits, so critical and penetration stats do nothing for the DoT. To lower enemy chaos resistance, use curses and Withered instead.",
+      "examples": [
+        "Maxroll Essence Drain Lich (0.5.5 header, reviewed for 0.5)",
+        "DEADRABB1T Essence Drain / Contagion Lich (0.5, 0.5.5 titles)"
+      ]
+    },
+    {
+      "id": "lightning-spell-hit",
+      "label": "Lightning hit spells",
+      "match": {
+        "tags": [
+          "Spell",
+          "Lightning"
+        ],
+        "skills": [
+          "Spark",
+          "Arc",
+          "Lightning Bolt",
+          "Ball Lightning",
+          "Orb of Storms",
+          "Lightning Conduit",
+          "Thunderstorm",
+          "Galvanic Field"
+        ]
+      },
+      "stats": [
+        {
+          "mod": "+# to Level of all Lightning Spell Skills",
+          "why": "Raises the skill's base damage; the top weapon affix",
+          "where": [
+            "Wand",
+            "Staff"
+          ]
+        },
+        {
+          "mod": "+# to Level of all Spell Skills",
+          "why": "Also adds skill levels; only option on focus/amulet",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet"
+          ]
+        },
+        {
+          "mod": "Gain #% of Damage as Extra Lightning Damage",
+          "why": "Extra damage of a new type that every increased modifier scales again",
+          "where": [
+            "Wand",
+            "Staff",
+            "Heart of the Well"
+          ]
+        },
+        {
+          "mod": "#% increased Spell Damage",
+          "why": "Generic increase to spell hits",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Lightning Damage",
+          "why": "Generic increase; same pool as spell damage",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Ring",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Critical Hit Chance for Spells",
+          "why": "Most lightning spells have useful base crit chance; worth it once crit damage is invested",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Critical Spell Damage Bonus",
+          "why": "Scales the crit multiplier; pair it with crit chance",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Cast Speed",
+          "why": "More casts per second is a straight DPS increase for spammed spells",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet",
+            "Ring",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "Damage Penetrates #% Lightning Resistance",
+          "why": "Hits do more damage against resistant targets (bosses); useless against 0% resistance",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "+# to maximum Mana",
+          "why": "Only for Archmage builds, where maximum mana adds lightning damage",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet",
+            "Ring",
+            "Helmet",
+            "Gloves",
+            "Boots",
+            "Belt"
+          ]
+        }
+      ],
+      "notes": "Penetration only works on hits and can't lower resistance below 0, so it helps most against bosses. Shock makes enemies take more damage; '#% increased Magnitude of Shock you inflict' is worth testing as well.",
+      "examples": [
+        "Maxroll Arc Stormweaver (written for 0.5)",
+        "Fubgun Spark Blood Mage (0.5, title only)",
+        "DEADRABB1T Spark Gemling (0.5, title only)"
+      ]
+    },
+    {
+      "id": "cold-spell-hit",
+      "label": "Cold hit spells",
+      "match": {
+        "tags": [
+          "Spell",
+          "Cold"
+        ],
+        "skills": [
+          "Ice Nova",
+          "Comet",
+          "Frost Bomb",
+          "Frostbolt",
+          "Snap",
+          "Frost Wall",
+          "Eye of Winter",
+          "Glacial Cascade"
+        ]
+      },
+      "stats": [
+        {
+          "mod": "+# to Level of all Cold Spell Skills",
+          "why": "Weapon priority #1 in the Frostbolt/Comet guide: base damage of every cold spell",
+          "where": [
+            "Wand",
+            "Staff"
+          ]
+        },
+        {
+          "mod": "+# to Level of all Spell Skills",
+          "why": "Same benefit, also on focus and amulet",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet"
+          ]
+        },
+        {
+          "mod": "Gain #% of Damage as Extra Cold Damage",
+          "why": "Adds a new damage instance that all cold/spell increases scale",
+          "where": [
+            "Wand",
+            "Staff",
+            "Heart of the Well"
+          ]
+        },
+        {
+          "mod": "#% increased Critical Spell Damage Bonus",
+          "why": "Cold crit builds put a lot into crit damage",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Critical Hit Chance for Spells",
+          "why": "Needed for consistent crits and for crit-based triggers",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Spell Damage",
+          "why": "Generic increase",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Cold Damage",
+          "why": "Generic increase",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Ring",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Cast Speed",
+          "why": "More casts; listed right after levels and crit in the guide",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet",
+            "Ring",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Freeze Buildup",
+          "why": "Freezing faster gives control and enables 'against Frozen' bonuses",
+          "where": [
+            "Wand",
+            "Staff",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "Damage Penetrates #% Cold Resistance",
+          "why": "Helps hits against resistant bosses",
+          "where": [
+            "Jewel"
+          ]
+        }
+      ],
+      "notes": "Several cold skills deal far more damage when they use Cold Infusion remnants. The engine models this through skill options, so test stats with the same infusion setting the build uses.",
+      "examples": [
+        "Maxroll Frostbolt Cast on Crit Comet Oracle / Stormweaver / Disciple of Varashta (0.5.5 header, written for 0.5)",
+        "DEADRABB1T Comet and Frostbolt Gemling (0.5, titles only)"
+      ]
+    },
+    {
+      "id": "fire-spell-ignite",
+      "label": "Fire spells and ignite",
+      "match": {
+        "tags": [
+          "Spell",
+          "Fire"
+        ],
+        "skills": [
+          "Fireball",
+          "Incinerate",
+          "Flame Wall",
+          "Flameblast",
+          "Firestorm",
+          "Living Bomb",
+          "Solar Orb",
+          "Ember Fusillade",
+          "Volcano"
+        ]
+      },
+      "stats": [
+        {
+          "mod": "+# to Level of all Fire Spell Skills",
+          "why": "Raises base damage, which also raises the ignite that comes from it",
+          "where": [
+            "Wand",
+            "Staff"
+          ]
+        },
+        {
+          "mod": "+# to Level of all Spell Skills",
+          "why": "Same, on more slots",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet"
+          ]
+        },
+        {
+          "mod": "Gain #% of Damage as Extra Fire Damage",
+          "why": "Gives more fire hit damage, which also makes the ignite bigger",
+          "where": [
+            "Wand",
+            "Staff",
+            "Heart of the Well"
+          ]
+        },
+        {
+          "mod": "#% increased Fire Damage",
+          "why": "Scales both the fire hit and the ignite",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Ring",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Spell Damage",
+          "why": "Scales the spell hit; the engine should confirm whether it also reaches the ignite",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Ignite Magnitude",
+          "why": "Directly increases ignite damage per second; key for ignite-based builds",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Flammability Magnitude",
+          "why": "Higher ignite chance; can be essential when ignite isn't guaranteed",
+          "where": [
+            "Wand",
+            "Staff",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "Damaging Ailments deal damage #% faster",
+          "why": "Ignite deals its damage in less time, so it hurts more per second",
+          "where": [
+            "Jewel",
+            "Heart of the Well"
+          ]
+        },
+        {
+          "mod": "Damage Penetrates #% Fire Resistance",
+          "why": "Only helps the fire hit; ignite still uses the enemy's full resistance",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Cast Speed",
+          "why": "More casts for spam spells; low value for channelled or ground-effect skills",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet",
+            "Ring",
+            "Jewel"
+          ]
+        }
+      ],
+      "notes": "Ignite size comes from the fire damage of the hit, so anything that adds fire hit damage also scales ignite. Penetration does not affect ignite, so lower enemy resistance with Elemental Weakness or exposure instead.",
+      "examples": [
+        "Maxroll / Fubgun / DSLily Flameblast Oil Grenade Gemling (0.5.5)",
+        "Palsteron Infernal Cry + Flameblast Gemling (0.5.5, title only)"
+      ]
+    },
+    {
+      "id": "minions",
+      "label": "Minions",
+      "match": {
+        "tags": [
+          "Minion"
+        ],
+        "skills": [
+          "Skeletal Warrior",
+          "Skeletal Sniper",
+          "Skeletal Reaver",
+          "Skeletal Brute",
+          "Skeletal Arsonist",
+          "Skeletal Frost Mage",
+          "Skeletal Storm Mage",
+          "Skeletal Cleric",
+          "Raging Spirits",
+          "Raise Zombie",
+          "Summon Infernal Hound",
+          "Unearth"
+        ]
+      },
+      "stats": [
+        {
+          "mod": "+# to Level of all Minion Skills",
+          "why": "Raises minion level, damage and life together; the best minion stat",
+          "where": [
+            "Helmet",
+            "Amulet",
+            "Sceptre",
+            "Focus (desecrated)",
+            "Belt"
+          ]
+        },
+        {
+          "mod": "+# to Spirit",
+          "why": "Spirit decides how many minions and buffs you can keep up",
+          "where": [
+            "Amulet",
+            "Body Armour",
+            "Staff (desecrated)"
+          ]
+        },
+        {
+          "mod": "#% increased Spirit",
+          "why": "Sceptre spirit scaling for more minions",
+          "where": [
+            "Sceptre"
+          ]
+        },
+        {
+          "mod": "Minions deal #% increased Damage",
+          "why": "Direct minion damage increase",
+          "where": [
+            "Jewel",
+            "Belt"
+          ]
+        },
+        {
+          "mod": "Allies in your Presence deal #% increased Damage",
+          "why": "Sceptre damage mod that applies to minions in your presence",
+          "where": [
+            "Sceptre"
+          ]
+        },
+        {
+          "mod": "Minions have #% increased Attack and Cast Speed",
+          "why": "More minion hits per second",
+          "where": [
+            "Jewel",
+            "Belt",
+            "Heart of the Well"
+          ]
+        },
+        {
+          "mod": "Minions have #% increased Critical Damage Bonus",
+          "why": "Late-game crit scaling for minions",
+          "where": [
+            "Jewel",
+            "Belt"
+          ]
+        },
+        {
+          "mod": "Minions have #% increased Critical Hit Chance",
+          "why": "Pair with crit damage",
+          "where": [
+            "Jewel",
+            "Belt",
+            "Heart of the Well"
+          ]
+        },
+        {
+          "mod": "Minions' Strikes have Melee Splash",
+          "why": "Melee minions hit whole packs",
+          "where": [
+            "Belt",
+            "Amulet",
+            "Ring"
+          ],
+          "desecrated": true
+        },
+        {
+          "mod": "Minions have +#% to all Elemental Resistances",
+          "why": "Keeps minions alive in maps, so they can keep dealing damage",
+          "where": [
+            "Jewel",
+            "Belt"
+          ]
+        }
+      ],
+      "notes": "Your own damage stats (spell damage, attack damage, your crit) do not affect minions. Only stats worded 'Minions ...' or 'Allies in your Presence ...' do. Spirit and minion skill levels come before damage.",
+      "examples": [
+        "Maxroll Minion Army Infernalist / Lich / Shaman (0.5.5)",
+        "DSLily Summon Infernal Hound / Djinn Disciple of Varashta (0.5, titles only)",
+        "DEADRABB1T Raging Spirits / Raise Zombie Abyssal Lich (0.5, titles only)"
+      ]
+    },
+    {
+      "id": "bow-projectile",
+      "label": "Bow attacks",
+      "match": {
+        "tags": [
+          "Attack",
+          "Projectile"
+        ],
+        "weapons": [
+          "Bow"
+        ],
+        "skills": [
+          "Lightning Arrow",
+          "Ice Shot",
+          "Spiral Volley",
+          "Poisonburst Arrow",
+          "Tornado Shot",
+          "Rain of Arrows",
+          "Barrage",
+          "Snipe",
+          "Vine Arrow",
+          "Gas Arrow",
+          "Lightning Rod",
+          "Freezing Salvo"
+        ]
+      },
+      "stats": [
+        {
+          "mod": "Adds # to # Physical Damage",
+          "why": "Bow base damage drives every attack; the guides call the bow the build's biggest upgrade",
+          "where": [
+            "Bow"
+          ]
+        },
+        {
+          "mod": "#% increased Physical Damage",
+          "why": "Multiplies the bow's local physical damage, including the base",
+          "where": [
+            "Bow"
+          ]
+        },
+        {
+          "mod": "Adds # to # Lightning Damage",
+          "why": "Local flat elemental damage on the bow (also Fire / Cold versions)",
+          "where": [
+            "Bow"
+          ]
+        },
+        {
+          "mod": "+# to Level of all Projectile Skills",
+          "why": "Gem levels raise the skill's damage effectiveness",
+          "where": [
+            "Bow",
+            "Quiver",
+            "Amulet"
+          ]
+        },
+        {
+          "mod": "+#% Surpassing chance to fire an additional Arrow",
+          "why": "More arrows means more hits, especially against bosses",
+          "where": [
+            "Bow",
+            "Quiver"
+          ]
+        },
+        {
+          "mod": "#% increased Attack Speed",
+          "why": "More attacks per second",
+          "where": [
+            "Bow",
+            "Quiver",
+            "Gloves",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Damage with Bow Skills",
+          "why": "Generic increase on the quiver",
+          "where": [
+            "Quiver"
+          ]
+        },
+        {
+          "mod": "#% increased Damage with Bows",
+          "why": "Top jewel mod for bow builds",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "Adds # to # Lightning damage to Attacks",
+          "why": "Flat attack damage on gloves, rings and quiver (also Physical / Fire / Cold versions)",
+          "where": [
+            "Gloves",
+            "Ring",
+            "Quiver"
+          ]
+        },
+        {
+          "mod": "#% increased Critical Damage Bonus for Attack Damage",
+          "why": "Crit scaling for crit bow variants; pair it with the bow's '+#% to Critical Hit Chance'",
+          "where": [
+            "Quiver",
+            "Jewel"
+          ]
+        }
+      ],
+      "notes": "Local weapon mods only apply to that bow's own damage. 'Gain #% of Damage as Extra ...' (e.g. from Heart of the Well) is a strong late-game source. For bow builds that rely on poison, use the poison-bleed archetype instead.",
+      "examples": [
+        "Maxroll / Fubgun Lightning Arrow Deadeye (0.5, 0.5.4 changelog)",
+        "Maxroll / Fubgun Ice Shot Deadeye (0.5)",
+        "Maxroll Spiral Volley Poison Pathfinder"
+      ]
+    },
+    {
+      "id": "crossbow-grenade",
+      "label": "Crossbow bolts and grenades",
+      "match": {
+        "tags": [
+          "Attack",
+          "Projectile",
+          "Grenade",
+          "Ammunition"
+        ],
+        "weapons": [
+          "Crossbow"
+        ],
+        "skills": [
+          "Oil Grenade",
+          "Explosive Grenade",
+          "Gas Grenade",
+          "Cluster Grenade",
+          "Flash Grenade",
+          "Galvanic Shards",
+          "Permafrost Bolts",
+          "Stormblast Bolts",
+          "Fragmentation Rounds",
+          "Armour Piercing Rounds",
+          "Shockburst Rounds",
+          "Mortar Cannon"
+        ]
+      },
+      "stats": [
+        {
+          "mod": "#% increased Physical Damage",
+          "why": "Grenades and most bolts scale from the crossbow's physical damage",
+          "where": [
+            "Crossbow"
+          ]
+        },
+        {
+          "mod": "Adds # to # Physical Damage",
+          "why": "Local flat damage on the crossbow",
+          "where": [
+            "Crossbow"
+          ]
+        },
+        {
+          "mod": "+# to Level of all Projectile Skills",
+          "why": "Grenades and bolts are projectile skills; levels raise damage and grenade area",
+          "where": [
+            "Crossbow",
+            "Quiver",
+            "Amulet"
+          ]
+        },
+        {
+          "mod": "Grenades have #% chance to activate a second time",
+          "why": "A free extra grenade explosion, called the ideal crossbow mod in the grenade guides",
+          "where": [
+            "Crossbow"
+          ],
+          "desecrated": true
+        },
+        {
+          "mod": "Grenade Skills Fire an additional Projectile",
+          "why": "One more grenade per use",
+          "where": [
+            "Crossbow (cannon bases)"
+          ]
+        },
+        {
+          "mod": "#% increased Damage with Crossbows",
+          "why": "Generic jewel increase",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Cooldown Recovery Rate",
+          "why": "Grenades use cooldowns, so faster recovery means more grenades per second",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Attack Speed",
+          "why": "Faster bolt firing and grenade throws",
+          "where": [
+            "Crossbow",
+            "Gloves",
+            "Quiver",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "Loads an additional bolt",
+          "why": "Fewer reloads for bolt skills (not for grenades)",
+          "where": [
+            "Crossbow"
+          ]
+        },
+        {
+          "mod": "#% increased Grenade Damage / #% increased Grenade Duration",
+          "why": "Hybrid desecrated crossbow mod: grenade-only damage plus longer fuse/duration",
+          "where": [
+            "Crossbow"
+          ],
+          "desecrated": true
+        }
+      ],
+      "notes": "Grenades are limited by cooldown, so cooldown recovery and extra grenades matter more than attack speed. In the Oil Grenade + Flameblast build, flat Fire damage on the crossbow is bad because it sets the oil on fire too early. Avoid it there.",
+      "examples": [
+        "Maxroll Oil Grenade Witchhunter (0.5.4/0.5.5)",
+        "Maxroll / Fubgun / DSLily Flameblast Oil Grenade Gemling (0.5.5)",
+        "DEADRABB1T Cluster / Explosive Grenade Gemling (0.5.5, titles only)",
+        "Ruetoo Stormblast Bolts Mercenary (0.5, title only)"
+      ]
+    },
+    {
+      "id": "melee-strike-slam",
+      "label": "Melee strikes and slams (Mace, Quarterstaff, Spear)",
+      "match": {
+        "tags": [
+          "Attack",
+          "Melee",
+          "Strike",
+          "Slam"
+        ],
+        "weapons": [
+          "One Hand Mace",
+          "Two Hand Mace",
+          "Staff",
+          "Spear",
+          "Talisman"
+        ],
+        "skills": [
+          "Boneshatter",
+          "Rolling Slam",
+          "Earthquake",
+          "Sunder",
+          "Supercharged Slam",
+          "Volcanic Fissure",
+          "Hammer of the Gods",
+          "Falling Thunder",
+          "Tempest Flurry",
+          "Ice Strike",
+          "Glacial Cascade",
+          "Killing Palm",
+          "Whirling Assault",
+          "Storm Wave",
+          "Rake",
+          "Whirling Slash",
+          "Fangs of Frost"
+        ]
+      },
+      "stats": [
+        {
+          "mod": "#% increased Physical Damage",
+          "why": "Local multiplier on the weapon's base damage; usually the biggest melee weapon mod",
+          "where": [
+            "Mace",
+            "Quarterstaff",
+            "Spear"
+          ]
+        },
+        {
+          "mod": "Adds # to # Physical Damage",
+          "why": "Local flat damage on the weapon (also Fire / Cold / Lightning versions)",
+          "where": [
+            "Mace",
+            "Quarterstaff",
+            "Spear"
+          ]
+        },
+        {
+          "mod": "+# to Level of all Melee Skills",
+          "why": "Gem levels raise damage effectiveness",
+          "where": [
+            "Amulet",
+            "Gloves",
+            "Mace",
+            "Quarterstaff",
+            "Spear"
+          ]
+        },
+        {
+          "mod": "+#% to Critical Hit Chance",
+          "why": "Local weapon crit; the Falling Thunder guide puts crit chance first for crit builds",
+          "where": [
+            "Mace",
+            "Quarterstaff",
+            "Spear"
+          ]
+        },
+        {
+          "mod": "+#% to Critical Damage Bonus",
+          "why": "Local crit damage on the weapon",
+          "where": [
+            "Mace",
+            "Quarterstaff",
+            "Spear"
+          ]
+        },
+        {
+          "mod": "#% increased Critical Damage Bonus",
+          "why": "Global crit damage",
+          "where": [
+            "Amulet",
+            "Gloves",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Attack Speed",
+          "why": "More hits per second, mainly for strikes. Slow slams gain less",
+          "where": [
+            "Mace",
+            "Quarterstaff",
+            "Spear",
+            "Gloves",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Melee Damage",
+          "why": "Generic jewel increase (also 'with Maces / Quarterstaves / Spears' versions)",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "Adds # to # Physical Damage to Attacks",
+          "why": "Flat damage on jewellery and gloves, added to every attack",
+          "where": [
+            "Gloves",
+            "Ring",
+            "Quiver"
+          ]
+        },
+        {
+          "mod": "Break Armour equal to #% of Physical Damage dealt",
+          "why": "Fully broken armour makes enemies take more physical damage",
+          "where": [
+            "Mace"
+          ],
+          "desecrated": true
+        }
+      ],
+      "notes": "Some melee builds don't scale from the weapon at all. For example, Shield Wall Titan scales from shield armour, so let the engine judge each weapon stat. On quarterstaves, extra elemental damage helps freeze, which Herald of Ice needs.",
+      "examples": [
+        "Maxroll Falling Thunder Martial Artist (0.5.5)",
+        "Palsteron Falling Thunder Gemling (0.5, title only)",
+        "Jungroan Hollow Assault Whirling Assault (0.5, title only)",
+        "Maxroll Boneshatter Titan (leveling)",
+        "Maxroll Shield Wall Titan (0.5.5)"
+      ]
+    },
+    {
+      "id": "spear-projectile",
+      "label": "Spear throws and spear projectiles",
+      "match": {
+        "tags": [
+          "Attack",
+          "Projectile"
+        ],
+        "weapons": [
+          "Spear"
+        ],
+        "skills": [
+          "Lightning Spear",
+          "Twister",
+          "Explosive Spear",
+          "Glacial Lance",
+          "Storm Lance"
+        ]
+      },
+      "stats": [
+        {
+          "mod": "#% increased Physical Damage / +# to Accuracy Rating",
+          "why": "Hybrid weapon prefix with damage and the accuracy the guide asks for",
+          "where": [
+            "Spear"
+          ]
+        },
+        {
+          "mod": "Adds # to # Lightning Damage",
+          "why": "Local flat elemental damage on the spear",
+          "where": [
+            "Spear"
+          ]
+        },
+        {
+          "mod": "+# to Level of all Projectile Skills",
+          "why": "Gem levels for thrown spear skills",
+          "where": [
+            "Spear",
+            "Amulet",
+            "Quiver"
+          ]
+        },
+        {
+          "mod": "+#% to Critical Hit Chance",
+          "why": "The Lightning Spear guide relies on crit",
+          "where": [
+            "Spear"
+          ]
+        },
+        {
+          "mod": "+# to Accuracy Rating",
+          "why": "Missing a hit means losing all its damage; the guide wants tier 3 or better on the spear",
+          "where": [
+            "Spear",
+            "Gloves",
+            "Ring",
+            "Amulet",
+            "Helmet"
+          ]
+        },
+        {
+          "mod": "#% increased Critical Damage Bonus with Spears",
+          "why": "Top jewel crit stat in the guide",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Critical Damage Bonus",
+          "why": "Global crit damage",
+          "where": [
+            "Amulet",
+            "Gloves",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "Adds # to # Lightning damage to Attacks",
+          "why": "Flat attack damage on gloves and rings",
+          "where": [
+            "Gloves",
+            "Ring"
+          ]
+        },
+        {
+          "mod": "#% increased Projectile Damage",
+          "why": "Generic increase",
+          "where": [
+            "Jewel"
+          ]
+        }
+      ],
+      "notes": "Spear builds are often crit-based, so check crit chance against crit damage with the engine. Thrown skills count as projectiles, so 'Projectile' stats apply to them and 'Melee' stats don't.",
+      "examples": [
+        "Maxroll Lightning Spear Amazon (0.5.3–0.5.5)",
+        "Maxroll Twister Deadeye / Spirit Walker",
+        "Maxroll Glacial Lance Deadeye"
+      ]
+    },
+    {
+      "id": "elemental-ailments",
+      "label": "Elemental ailment builds (ignite, shock, freeze)",
+      "match": {
+        "tags": [
+          "Fire",
+          "Cold",
+          "Lightning"
+        ],
+        "skills": [
+          "Flameblast",
+          "Incinerate",
+          "Fireball",
+          "Oil Grenade",
+          "Herald of Ice",
+          "Herald of Thunder",
+          "Frost Bomb",
+          "Spark",
+          "Arc"
+        ]
+      },
+      "stats": [
+        {
+          "mod": "#% increased Ignite Magnitude",
+          "why": "Ignite damage per second",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Magnitude of Ailments you inflict",
+          "why": "Raises ignite, shock and other ailment effects together",
+          "where": [
+            "Jewel",
+            "Gloves (desecrated)"
+          ]
+        },
+        {
+          "mod": "#% increased Magnitude of Shock you inflict",
+          "why": "Shock makes enemies take more damage from every source",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased chance to Shock",
+          "why": "Reliable shock uptime",
+          "where": [
+            "Wand",
+            "Staff",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Freeze Buildup",
+          "why": "Freeze sooner, which also enables Herald of Ice and 'against Frozen' bonuses",
+          "where": [
+            "Wand",
+            "Staff",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Flammability Magnitude",
+          "why": "Higher chance to ignite",
+          "where": [
+            "Wand",
+            "Staff",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "Damaging Ailments deal damage #% faster",
+          "why": "More ignite damage per second",
+          "where": [
+            "Jewel",
+            "Heart of the Well"
+          ]
+        },
+        {
+          "mod": "#% increased Duration of Ignite, Shock and Chill on Enemies",
+          "why": "Longer uptime for shock and chill; ignite also lasts longer",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Magnitude of Damaging Ailments you inflict with Critical Hits",
+          "why": "For crit builds: ailments from crits get bigger",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Exposure Effect",
+          "why": "Exposure lowers enemy resistance, which also helps ignite, unlike penetration",
+          "where": [
+            "Unknown (special base in engine data)"
+          ],
+          "uncertain": true
+        }
+      ],
+      "notes": "The hit's elemental damage sets how large ignite or shock is and how fast freeze builds. Damage over time from ailments ignores penetration, so lower resistance with curses or exposure instead. Gloves get '#% increased Magnitude of Ailments you inflict' only as a desecrated mod.",
+      "examples": [
+        "Maxroll Flameblast Oil Grenade Gemling (ignite)",
+        "Maxroll Arc Stormweaver (shock)",
+        "Maxroll Falling Thunder Martial Artist (freeze for Herald of Ice)"
+      ]
+    },
+    {
+      "id": "poison-bleed",
+      "label": "Poison and bleeding attacks",
+      "match": {
+        "tags": [
+          "Attack",
+          "Physical",
+          "Chaos"
+        ],
+        "skills": [
+          "Poisonburst Arrow",
+          "Spiral Volley",
+          "Toxic Growth",
+          "Gas Arrow",
+          "Rake",
+          "Vine Arrow"
+        ]
+      },
+      "stats": [
+        {
+          "mod": "#% increased Physical Damage",
+          "why": "Poison and bleed scale from physical hit damage, so the weapon's physical damage is the core",
+          "where": [
+            "Bow",
+            "Spear",
+            "Crossbow",
+            "Mace"
+          ]
+        },
+        {
+          "mod": "Adds # to # Physical Damage",
+          "why": "Local flat physical damage on the weapon",
+          "where": [
+            "Bow",
+            "Spear",
+            "Crossbow",
+            "Mace"
+          ]
+        },
+        {
+          "mod": "#% increased Magnitude of Poison you inflict",
+          "why": "Directly scales poison damage",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% chance to Poison on Hit",
+          "why": "Poison needs to apply reliably before anything else matters",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Magnitude of Bleeding you inflict",
+          "why": "Directly scales bleed damage",
+          "where": [
+            "Jewel",
+            "Wand (desecrated)"
+          ]
+        },
+        {
+          "mod": "Damaging Ailments deal damage #% faster",
+          "why": "More poison/bleed damage per second",
+          "where": [
+            "Jewel",
+            "Heart of the Well"
+          ]
+        },
+        {
+          "mod": "#% increased Poison Duration",
+          "why": "Longer poisons stack more often, especially with a poison stack limit",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Damage with Bows",
+          "why": "Top jewel mod in the poison bow guide",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "Adds # to # Physical Damage to Attacks",
+          "why": "Flat physical damage from gloves, rings and quiver also feeds poison",
+          "where": [
+            "Gloves",
+            "Ring",
+            "Quiver"
+          ]
+        }
+      ],
+      "notes": "Poison and bleed come from the hit, so '#% increased Chaos Damage' does nothing for poison made from physical damage. Elemental damage only feeds poison with special uniques such as Plaguefinger.",
+      "examples": [
+        "Maxroll Spiral Volley Poison Pathfinder",
+        "Maxroll Poisonburst Arrow Pathfinder / Acolyte of Chayula",
+        "Maxroll Bleed Rake Amazon",
+        "Fubgun Poisonburst Pathfinder (0.4, older)"
+      ]
+    },
+    {
+      "id": "triggered-meta",
+      "label": "Triggered spells (Cast on Critical and other meta gems)",
+      "match": {
+        "tags": [
+          "Meta",
+          "Trigger",
+          "Spell"
+        ],
+        "skills": [
+          "Cast on Critical",
+          "Cast on Elemental Ailment",
+          "Cast on Dodge",
+          "Cast on Minion Death",
+          "Comet",
+          "Frostbolt",
+          "Arc",
+          "Spark",
+          "Ice Nova",
+          "Living Bomb"
+        ]
+      },
+      "stats": [
+        {
+          "mod": "#% increased Critical Hit Chance for Spells",
+          "why": "Cast on Critical gains energy on crits, so more crits means more triggers",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Critical Hit Chance",
+          "why": "Global crit chance on helmet/amulet",
+          "where": [
+            "Helmet",
+            "Amulet",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "Meta Skills gain #% increased Energy",
+          "why": "Faster energy means triggered spells fire more often",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "+# to Level of all Cold Spell Skills",
+          "why": "Levels the triggered spells (use the element of your payoff spell)",
+          "where": [
+            "Wand",
+            "Staff"
+          ]
+        },
+        {
+          "mod": "+# to Level of all Spell Skills",
+          "why": "Levels both the trigger source and the triggered spells",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet"
+          ]
+        },
+        {
+          "mod": "#% increased Cast Speed",
+          "why": "More casts of the trigger source means more crits per second, so more energy",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Amulet",
+            "Ring",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "#% increased Critical Spell Damage Bonus",
+          "why": "Triggered spells crit too, which scales their damage",
+          "where": [
+            "Wand",
+            "Staff",
+            "Focus",
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "Triggered Spells deal #% increased Spell Damage",
+          "why": "Increase that only applies to triggered spells",
+          "where": [
+            "Jewel"
+          ]
+        },
+        {
+          "mod": "+# to Spirit",
+          "why": "Meta gems reserve spirit; running more of them needs more spirit",
+          "where": [
+            "Amulet",
+            "Body Armour"
+          ]
+        },
+        {
+          "mod": "#% increased Mana Cost Efficiency of Spells",
+          "why": "Triggered spells still cost mana; the Spark/Comet guide calls mana cost efficiency the top affix. Engine lists this on Genesis-tree belts",
+          "where": [
+            "Belt"
+          ],
+          "uncertain": true
+        }
+      ],
+      "notes": "Energy per critical hit depends on how rare the enemy is, so test against bosses too. Crit chance is both a damage stat and a trigger-rate stat here, and the engine must model trigger rate to compare them fairly.",
+      "examples": [
+        "Maxroll Frostbolt Cast on Crit Comet Oracle / Stormweaver / Disciple of Varashta (0.5.5)",
+        "Maxroll Spark Comet Gemling Legionnaire (0.5.4/0.5.5)",
+        "DEADRABB1T Cast on Critical Shaman (0.4, older)"
+      ]
+    }
+  ]
+}
