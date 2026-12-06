@@ -328,6 +328,7 @@ pub fn install(
         // GitHub archives have a top folder (PathOfBuilding-PoE2-<ref>/)
         let newest_tree = zip
             .file_names()
+            .filter_map(Result::ok)
             .filter_map(|n| n.split_once('/').and_then(|(_, rel)| tree_version(rel)))
             .max();
         let mut unpacked_bytes = 0u64;
