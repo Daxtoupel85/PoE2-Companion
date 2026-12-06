@@ -1,6 +1,6 @@
 [package]
 name = "pob-studio"
-version = "0.2.5"
+version = "0.2.6"
 description = "PoE 2 Companion"
 authors = ["Daxtoupel85"]
 license = "MIT"

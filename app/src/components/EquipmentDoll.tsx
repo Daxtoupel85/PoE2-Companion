@@ -6,6 +6,9 @@ import { useStore } from "../store";
 import { hoverTip } from "./hovertip";
 import { ItemArt } from "./sprites";
 import { slotName } from "../itemTypes";
+import { ContextMenu, type MenuAction } from "./ContextMenu";
+import { openItemEditor } from "./ItemEditor";
+import { confirmAction } from "./ui";
 
 // Position (px) of each slot in a 420 x 420 frame
 const LAYOUT: Record<string, { x: number; y: number; w: number; h: number }> = {
@@ -56,6 +59,34 @@ export function EquipmentDoll({
 }) {
   const store = useStore();
   const fit = useFitZoom();
+  // Right-click on a slot: what can be done with its item
+  const [menu, setMenu] = useState<{ slot: api.ItemSlot; x: number; y: number } | null>(null);
+  const menuActions = (s: api.ItemSlot): MenuAction[] => {
+    const it = s.item;
+    if (!it || !s.itemId) return [{ label: "Create an item…", onClick: () => openItemEditor({ mode: "create", slot: s.name }) }];
+    const id = s.itemId;
+    return [
+      { label: "Edit…", onClick: () => openItemEditor({ mode: "edit", itemId: id, slot: s.name, replaceId: id }) },
+      { label: "Replace with a new item…", onClick: () => openItemEditor({ mode: "create", slot: s.name }) },
+      {
+        label: "Copy item text",
+        onClick: () =>
+          void api
+            .itemTooltip(id)
+            .then((r) => navigator.clipboard.writeText(r.raw))
+            .then(() => store.notify(`${it.name} copied`), (e) => store.setError(String(e))),
+      },
+      { label: "Unequip", separated: true, onClick: () => void store.mutate(`Unequipping ${it.name}…`, () => api.equipItem(s.name, 0)) },
+      {
+        label: "Delete from the build",
+        danger: true,
+        onClick: async () => {
+          if (await confirmAction(`Delete ${it.name}?`, { body: "It is removed from the build's items.", confirm: "Delete" }))
+            void store.mutate(`Deleting ${it.name}…`, async () => (await api.deleteItem(id), true));
+        },
+      },
+    ];
+  };
   const swap = data.secondWeapons;
   const bySlot = new Map(data.slots.map((s) => [s.name, s]));
   // With weapons II, the weapon slots shown are those of the second set.
@@ -103,6 +134,11 @@ export function EquipmentDoll({
               }`}
               style={{ left: pos.x, top: pos.y, width: pos.w, height: pos.h }}
               onClick={() => s && onSelect?.(s)}
+              onContextMenu={(e) => {
+                if (!s) return;
+                e.preventDefault();
+                setMenu({ slot: s, x: e.clientX, y: e.clientY });
+              }}
               {...(s && item && s.itemId ? hoverTip(`item:${s.itemId}:${s.name}`, () => api.itemTooltip(s.itemId!, s.name), <ItemArt item={item} />) : {})}
               title={item ? undefined : s ? `${slotName(s.name)} (empty)` : undefined}
             >
@@ -112,6 +148,7 @@ export function EquipmentDoll({
           );
         })}
       </div>
+      {menu && <ContextMenu x={menu.x} y={menu.y} actions={menuActions(menu.slot)} onClose={() => setMenu(null)} />}
     </div>
   );
 }

@@ -2561,48 +2561,87 @@ table.gems tr.flash td {
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   gap: 8px;
 }
-/* Skills page: one group per row, its skill then its support slots */
+/* Skills page: one group per row, its skill then its support slots (linked sockets) */
 .skill-rows {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 .skill-row {
   display: flex;
-  align-items: stretch;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  background: var(--panel-2);
+  border-radius: var(--radius);
+}
+.skill-row.disabled {
+  opacity: 0.55;
 }
 .skill-row > .skill-card {
-  flex: 0 0 270px;
+  flex: 0 0 280px;
+  align-self: stretch;
+  background: transparent;
+  padding: 6px 8px;
+}
+.skill-row > .skill-card.clickable:hover {
+  background: var(--panel-3);
+}
+.skill-row > .skill-card.disabled {
+  opacity: 1;
+}
+.skill-row > .skill-card .gem-icon-box {
+  width: 36px;
+  height: 36px;
+}
+.skill-row > .skill-card .skill-foot {
+  margin-top: 6px;
+  flex-wrap: nowrap;
 }
 .skill-rows > .add-card {
   align-self: flex-start;
-  width: 270px;
+  width: 292px;
+  min-height: 52px;
 }
 .support-slots {
   flex: 1 1 auto;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
+  position: relative;
+}
+/* the link running behind the sockets */
+.support-slots::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 50%;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.07);
 }
 .support-slot {
+  position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
-  padding: 8px 6px;
-  background: var(--panel-2);
+  height: 40px;
+  padding: 0 10px;
+  background: var(--panel);
   border: none;
-  border-radius: var(--radius);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gem) 45%, transparent);
-  color: inherit;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 2px 0 0 var(--gem), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  color: var(--text-2);
   font: inherit;
+  font-size: 12.5px;
+  text-align: left;
   cursor: pointer;
+  transition: background 0.12s;
 }
 .support-slot:hover:not(:disabled) {
   background: var(--panel-3);
+  color: var(--text);
 }
 .support-slot:focus-visible {
   outline: 2px solid var(--accent);
@@ -2612,37 +2651,57 @@ table.gems tr.flash td {
   cursor: default;
 }
 .support-slot.off {
-  opacity: 0.5;
+  opacity: 0.45;
 }
-.support-slot.empty {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-  background: transparent;
-  border: 1px dashed rgba(255, 255, 255, 0.12);
+.support-slot-icon {
+  flex: 0 0 auto;
+  border-radius: var(--radius-xs);
+}
+/* support gem without a picture: a small cut gem in its colour */
+.support-gem {
+  flex: 0 0 auto;
+  width: 11px;
+  height: 11px;
+  margin: 0 3px;
+  transform: rotate(45deg);
+  border-radius: 2px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--gem) 55%, white) 0%, var(--gem) 45%, color-mix(in srgb, var(--gem) 60%, black) 100%);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--gem) 45%, transparent);
 }
 .support-slot-name {
-  font-size: 12px;
-  line-height: 1.25;
-  text-align: center;
-  color: var(--gem, inherit);
+  min-width: 0;
   overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.support-slot.empty .support-slot-name {
+.support-slot.empty {
+  justify-content: center;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
   color: var(--muted);
+}
+.support-slot.empty:hover {
+  box-shadow: inset 0 0 0 1px rgba(214, 172, 94, 0.45);
+  color: var(--accent-2);
+  background: var(--surface-sunken);
 }
 .support-slot-plus {
-  font-size: 22px;
+  font-size: 15px;
   line-height: 1;
-  color: var(--muted);
 }
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .skill-row {
     flex-direction: column;
+    align-items: stretch;
   }
   .skill-row > .skill-card {
     flex-basis: auto;
+  }
+  .support-slots {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+  .support-slots::before {
+    display: none;
   }
 }
 .skill-card {
@@ -5541,6 +5600,36 @@ body.resizing-cols * {
 .tab-menu-item:hover {
   background: rgba(255, 255, 255, 0.07);
   color: var(--text);
+}
+.tab-menu-item:focus-visible {
+  outline: none;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+}
+.tab-menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.tab-menu-item.danger {
+  color: #ef8a80;
+}
+.tab-menu-item.danger:hover {
+  background: rgba(232, 106, 95, 0.12);
+}
+.tab-menu-item.separated {
+  margin-top: 5px;
+  position: relative;
+}
+.tab-menu-item.separated::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: -3px;
+  border-top: 1px solid var(--line);
+}
+.context-menu {
+  min-width: 200px;
 }
 .tab-menu-item.strong {
   color: var(--accent-2);

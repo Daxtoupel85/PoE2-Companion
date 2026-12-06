@@ -44,6 +44,22 @@ const WEAPONS: Record<string, { label: string; base: string }> = {
 const weaponLabel = (w: string) => WEAPONS[w]?.label ?? w;
 /** Weapons a skill is tied to. Skills usable with almost any weapon (heralds, warcries…) are not weapon skills. */
 const weaponsOf = (g: api.GemListEntry) => (g.weapons && g.weapons.length <= 3 ? g.weapons : []);
+// Spell schools, from the gem's tags: elemental (fire, cold, lightning) and occult (chaos, physical, curses, minions)
+const isSpell = (g: api.GemListEntry) => !g.support && /(^|,\s*)Spell(,|$)/.test(g.gemType ?? "");
+const hasTag = (g: api.GemListEntry, re: RegExp) => re.test(g.tags ?? "");
+const ELEMENTAL = /\b(Fire|Cold|Lightning)\b/;
+const OCCULT = /\b(Chaos|Physical|Curse|Minion|Corpse)\b/;
+const isMinion = (g: api.GemListEntry) => !g.support && /(^|,\s*)Minion(,|$)/.test(g.gemType ?? "");
+const SCHOOLS: Record<string, { label: string; title: string; test: (g: api.GemListEntry) => boolean }> = {
+  "@elemental": { label: "Elemental spells", title: "Fire, cold and lightning spells", test: (g) => isSpell(g) && hasTag(g, ELEMENTAL) && !hasTag(g, OCCULT) },
+  "@occult": {
+    label: "Occult spells",
+    title: "Chaos, physical and corpse spells, curses and minions",
+    test: (g) => (isSpell(g) || isMinion(g)) && hasTag(g, OCCULT),
+  },
+};
+/** The weapon filter, or a spell school ("@elemental", "@occult") */
+const matchesWeapon = (g: api.GemListEntry, w: string | null) => !w || (SCHOOLS[w] ? SCHOOLS[w].test(g) : weaponsOf(g).includes(w));
 type Preview = { lines: api.CompareLine[]; dpsBefore: number; dpsAfter: number };
 type Kind = "all" | "skill" | "support";
 /** Most gems "Rank by DPS" measures (the compatible ones only, so it is rarely reached) */
@@ -149,7 +165,7 @@ export function GemPicker({ req, onClose }: { req: GemPickerRequest; onClose: ()
         (kind === "all" || (kind === "support") === g.support) &&
         (!g.support || ((!fit || fit.has(g.id)) && !taken.has(g.name))) &&
         (colors.size === 0 || colors.has(g.color ?? 0)) &&
-        (!weapon || weaponsOf(g).includes(weapon)) &&
+        matchesWeapon(g, weapon) &&
         words.every((w) => `${g.name} ${g.tags ?? ""}`.toLowerCase().includes(w)),
     );
     if (ranked) {
@@ -259,7 +275,21 @@ export function GemPicker({ req, onClose }: { req: GemPickerRequest; onClose: ()
                 />
               ))}
             </div>
-            <div className="weapon-filter" role="group" aria-label="Weapon">
+            <div className="weapon-filter" role="group" aria-label="Weapon or spell school">
+              {Object.entries(SCHOOLS).map(([k, sc]) => (
+                <button
+                  key={k}
+                  className={`weapon-chip school-chip ${weapon === k ? "on" : ""}`}
+                  title={sc.title}
+                  aria-pressed={weapon === k}
+                  onClick={() => {
+                    setWeapon((cur) => (cur === k ? null : k));
+                    resetView();
+                  }}
+                >
+                  <span>{sc.label}</span>
+                </button>
+              ))}
               {weaponsInList.map((w) => (
                 <button
                   key={w}

@@ -189,7 +189,7 @@ export function SkillCards({
                       s.icon ? <SpriteIcon sprite={s.icon} size={56} /> : undefined,
                     )}
                   >
-                    {s.icon ? <SpriteIcon sprite={s.icon} size={30} /> : <span className="dot" />}
+                    {s.icon ? <SpriteIcon sprite={s.icon} size={22} className="support-slot-icon" /> : <span className="support-gem" aria-hidden />}
                     <span className="support-slot-name">{s.name}</span>
                   </button>
                 );
@@ -203,8 +203,8 @@ export function SkillCards({
                     title="Add a support gem"
                     aria-label="Add a support gem"
                   >
-                    <span className="support-slot-plus">+</span>
-                    <span className="support-slot-name muted">Support</span>
+                    <span className="support-slot-plus" aria-hidden>+</span>
+                    <span className="support-slot-name">Support</span>
                   </button>
                 ))}
             </div>
