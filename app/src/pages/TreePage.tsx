@@ -270,7 +270,11 @@ export function TreePage() {
           <span>Ascendancy</span>
           <select
             value={state.ascId}
-            onChange={(e) => store.mutate("Changing ascendancy…", () => api.setClass(state.classId, Number(e.target.value)))}
+            onChange={(e) => {
+              // read now: React puts the controlled value back before the change runs (after the undo snapshot)
+              const ascId = Number(e.target.value);
+              void store.mutate("Changing ascendancy…", () => api.setClass(state.classId, ascId));
+            }}
           >
             <option value={0}>None</option>
             {cls?.ascendancies.map((a) => (

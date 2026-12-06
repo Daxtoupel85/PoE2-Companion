@@ -287,8 +287,14 @@ function TreeCanvasImpl({ data, view, onHover: onHoverProp, onClick: onClickProp
     return () => ro.disconnect();
   }, []);
 
-  // Recentre: on allocated nodes if any, otherwise the whole tree.
+  // Recentre: on allocated nodes if any, otherwise the whole tree. Only when the tree first shows and on the
+  // Recentre button: a change of ascendancy or class (other visible nodes) must not move the view.
+  const fitted = useRef<number | null>(null);
+  const focused = useRef<number | null>(null);
   useEffect(() => {
+    if (fitted.current === fitKey) return;
+    // a pending centring on a node wins over the first automatic fit
+    if (fitted.current === null && focusNode && focused.current !== focusNode.key && byId.has(focusNode.id)) return;
     let { minX, minY, maxX, maxY } = bounds;
     const allocated = visible.filter((n) => view.alloc.has(n.id) && !n.asc);
     if (allocated.length > 3) {
@@ -300,20 +306,22 @@ function TreeCanvasImpl({ data, view, onHover: onHoverProp, onClick: onClickProp
     if (!isFinite(minX) || size.w === 0) return;
     const s = Math.min(size.w / (maxX - minX), size.h / (maxY - minY)) * 0.95;
     cam.current = { s, x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+    fitted.current = fitKey;
     requestDraw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey, bounds, size.w === 0]);
 
-  // Centre on a requested node (link from the optimizer)
+  // Centre on a requested node (link from the optimizer, a jewel…): once per request
   useEffect(() => {
-    if (!focusNode || size.w === 0) return;
+    if (!focusNode || size.w === 0 || focused.current === focusNode.key) return;
     const n = byId.get(focusNode.id);
     if (!n) return;
     cam.current = { s: focusNode.zoom ?? Math.max(cam.current.s, 0.22), x: n.x, y: n.y };
+    focused.current = focusNode.key;
+    fitted.current ??= fitKey; // the first automatic fit is no longer needed
     requestDraw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    // bounds: automatic recentring (when the ascendancy loads) must not override this centring
-  }, [focusNode?.key, size.w === 0, bounds]);
+  }, [focusNode?.key, size.w === 0, byId]);
 
   const toWorld = (x: number, y: number) => {
     const c = cam.current;

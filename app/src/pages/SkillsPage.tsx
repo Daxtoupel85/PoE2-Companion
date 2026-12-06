@@ -196,7 +196,10 @@ function GroupEditor({ group, flash, onDeleted }: { group: api.SkillGroup; flash
           <input
             type="checkbox"
             checked={group.enabled}
-            onChange={(e) => store.mutate("Updating the group…", () => api.setGroup(group.index, { enabled: e.target.checked }))}
+            onChange={(e) => {
+              const on = e.target.checked;
+              void store.mutate("Updating the group…", () => api.setGroup(group.index, { enabled: on }));
+            }}
           />{" "}
           Enabled
         </label>
@@ -204,7 +207,10 @@ function GroupEditor({ group, flash, onDeleted }: { group: api.SkillGroup; flash
           <input
             type="checkbox"
             checked={group.fullDPS}
-            onChange={(e) => store.mutate("Updating the group…", () => api.setGroup(group.index, { fullDPS: e.target.checked }))}
+            onChange={(e) => {
+              const on = e.target.checked;
+              void store.mutate("Updating the group…", () => api.setGroup(group.index, { fullDPS: on }));
+            }}
           />{" "}
           Full DPS
         </label>
