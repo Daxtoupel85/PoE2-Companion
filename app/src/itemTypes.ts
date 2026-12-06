@@ -45,11 +45,42 @@ export function pieceOf(type: string): Piece {
   return (PIECES as readonly string[]).includes(type) ? (type as Piece) : "Other";
 }
 
-/** Can an item of this type go in this slot? (Off hand: off-hand pieces and one-handed weapons.) */
+/** What an off hand accepts with the weapon in the main hand, from the engine (PoB's IsItemValidForSlot). */
+export interface OffHandRule {
+  /** Main-hand weapon type, absent when unarmed */
+  main?: string;
+  mainName?: string;
+  /** quiver: a bow; focus: a staff with Instruments of Power; sceptre: a talisman with Lord of the Wilds; none: a
+   * two-handed weapon; normal: shields, foci, sceptres and one-handed weapons */
+  kind: "quiver" | "focus" | "sceptre" | "none" | "normal";
+  /** The main hand is a wand or a sceptre: no second weapon */
+  noWeapon?: boolean;
+  /** Giant's Blood: two-handed axes, maces and swords fit */
+  giants?: boolean;
+}
+let offHandRules: Record<string, OffHandRule> | null = null;
+export function setOffHandRules(r: Record<string, OffHandRule> | null) {
+  offHandRules = r;
+}
+export function offHandRule(slot: string): OffHandRule | undefined {
+  return offHandRules?.[slot];
+}
+const GIANT = new Set(["One Hand Mace", "One Hand Sword", "One Hand Axe", "Two Hand Mace", "Two Hand Sword", "Two Hand Axe"]);
+
+/** Can an item of this type go in this slot? Off hand: what the weapon in the main hand allows (a bow takes a
+ * quiver, a two-handed weapon nothing…), else off-hand pieces and one-handed weapons. */
 export function fitsSlot(type: string, slot: string): boolean {
   const s = slot.replace(/ Swap$/, "");
   if (s === "Weapon 1") return WEAPON.has(type);
-  if (s === "Weapon 2") return OFF_HAND.has(type) || ONE_HAND.has(type);
+  if (s === "Weapon 2") {
+    const r = offHandRules?.[slot];
+    if (!r) return OFF_HAND.has(type) || ONE_HAND.has(type);
+    if (r.kind === "quiver") return type === "Quiver";
+    if (r.kind === "focus") return type === "Focus";
+    if (r.kind === "sceptre") return type === "Sceptre";
+    if (r.kind === "none") return false;
+    return type === "Shield" || type === "Focus" || type === "Sceptre" || (ONE_HAND.has(type) && !r.noWeapon && type !== "Spear") || (!!r.giants && GIANT.has(type));
+  }
   if (/^Jewel/.test(s)) return pieceOf(type) === "Jewel";
   const base = s.replace(/ \d+$/, "");
   return pieceOf(type) === base;

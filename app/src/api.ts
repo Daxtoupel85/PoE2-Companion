@@ -1,4 +1,5 @@
 import { mergeEssenceFamilies } from "./craft/sim";
+import { setOffHandRules, type OffHandRule } from "./itemTypes";
 // Access to the PoB engine (Tauri commands). All calculation logic lives in the engine:
 // the front end only displays results and sends actions.
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
@@ -373,8 +374,15 @@ export interface ItemsData {
   sets: { id: number; title: string }[];
   activeSet: number;
   secondWeapons: boolean;
+  /** What each off-hand slot accepts with the weapon in the main hand (PoB's rules). */
+  offHand?: Record<string, OffHandRule>;
 }
-export const getItems = () => studio<ItemsData>("items");
+/** Items of the build. Also tells the slot filters what the off hands accept now (a bow: quivers only…). */
+export const getItems = () =>
+  studio<ItemsData>("items").then((d) => {
+    setOffHandRules(d.offHand ?? null);
+    return d;
+  });
 export const setItemSet = (args: { id?: number; new?: boolean; secondWeapons?: boolean }) => studio("setItemSet", args);
 export const itemTooltip = (id: number, slot?: string, compare = false) =>
   studio<{ lines: TooltipLine[]; raw: string }>("itemTooltip", { id, slot, compare });

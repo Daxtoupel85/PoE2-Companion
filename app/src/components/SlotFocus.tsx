@@ -12,7 +12,7 @@ import { DbDetail } from "./ItemCatalog";
 import { openItemEditor } from "./ItemEditor";
 import { sendRecraft, sendToCraft } from "../craft/handoff";
 import { Modal } from "./ui";
-import { fitsSlot, kindOf, RARITY_COLOR, RARITY_LABEL, slotName } from "../itemTypes";
+import { fitsSlot, kindOf, offHandRule, RARITY_COLOR, RARITY_LABEL, slotName, type OffHandRule } from "../itemTypes";
 
 type Db = { uniques: api.DbEntry[]; bases: api.DbEntry[] };
 
@@ -47,6 +47,18 @@ interface Candidate {
 /** Magic, rare and normal items can be crafted on; uniques cannot. */
 export const canRecraft = (it?: { rarity: string } | null) => !!it && (it.rarity === "MAGIC" || it.rarity === "RARE" || it.rarity === "NORMAL");
 
+/** Why the off hand only takes some pieces (null when it takes the usual ones). */
+export function offHandNote(r?: OffHandRule): string | null {
+  if (!r) return null;
+  const w = r.mainName ?? r.main;
+  if (r.kind === "quiver") return `With a bow (${w}), the off hand takes a quiver.`;
+  if (r.kind === "focus") return `Instruments of Power: with a staff, the off hand takes a focus.`;
+  if (r.kind === "sceptre") return `Lord of the Wilds: with a talisman, the off hand takes a non-unique sceptre.`;
+  if (r.kind === "none") return `${w ?? "The main-hand weapon"} takes both hands: the off hand stays empty.`;
+  if (r.noWeapon) return `With a ${(r.main ?? "").toLowerCase()} in the main hand, the off hand takes a shield, a focus or a sceptre.`;
+  return null;
+}
+
 const CHUNK = 5;
 const MAX_UNIQUES = 16;
 
@@ -68,6 +80,7 @@ export function SlotFocus({ slot, db, owned, onClose }: { slot: api.ItemSlot; db
     <div className="slot-focus">
       <section className="slot-col" aria-label="Recommended items">
         <h4>Recommended</h4>
+        {/^Weapon 2/.test(slot.name) && offHandNote(offHandRule(slot.name)) && <p className="muted small">{offHandNote(offHandRule(slot.name))}</p>}
         <Recommended slot={slot} db={db} />
       </section>
       <section className="slot-col" aria-label="Item in this slot">

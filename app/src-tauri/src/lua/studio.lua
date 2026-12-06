@@ -947,6 +947,40 @@ local function itemSummary(item)
   }
 end
 
+-- What the off hand accepts with the weapon in this main-hand slot, as PoB's IsItemValidForSlot decides it:
+-- a bow takes a quiver, a two-handed weapon nothing (unless Giant's Blood), Instruments of Power a focus with a
+-- staff, Lord of the Wilds a sceptre with a talisman.
+local function offHandRule(mainSlot)
+  local it = build.itemsTab
+  local set = it.activeItemSet
+  local sel = set and set[mainSlot] and set[mainSlot].selItemId or 0
+  local main = sel ~= 0 and it.items[sel]
+  local base = main and main.base
+  local env = build.calcsTab and build.calcsTab.mainEnv
+  local function flag(name)
+    if not env then return true end
+    local ok, v = pcall(env.modDB.Flag, env.modDB, nil, name)
+    return ok and v or false
+  end
+  local giants, instruments, wilds = flag("GiantsBlood"), flag("InstrumentsOfPower"), flag("LordOfTheWilds")
+  local mainType = base and base.type or nil
+  local rule = { main = mainType, mainName = main and (main.baseName or main.name) or nil }
+  if mainType == "Bow" then
+    rule.kind = "quiver"
+  elseif mainType == "Talisman" and wilds then
+    rule.kind = "sceptre"
+  elseif mainType == "Staff" and instruments then
+    rule.kind = "focus"
+  elseif not base or base.tags.onehand or (giants and (base.tags.axe or base.tags.mace or base.tags.sword)) then
+    rule.kind = "normal"
+    rule.noWeapon = (mainType == "Wand" or mainType == "Sceptre") or nil
+    rule.giants = giants or nil
+  else
+    rule.kind = "none"
+  end
+  return rule
+end
+
 function S.items()
   local it = build.itemsTab
   local slots = arr()
@@ -994,6 +1028,7 @@ function S.items()
   return {
     slots = slots, items = items, sets = sets, activeSet = it.activeItemSetId,
     secondWeapons = it.activeItemSet and it.activeItemSet.useSecondWeaponSet and true or false,
+    offHand = { ["Weapon 2"] = offHandRule("Weapon 1"), ["Weapon 2 Swap"] = offHandRule("Weapon 1 Swap") },
   }
 end
 
