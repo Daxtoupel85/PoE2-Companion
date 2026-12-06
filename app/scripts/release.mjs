@@ -55,6 +55,11 @@ const out = (cmd, a, opts = {}) => execFileSync(cmd, a, { cwd: app, encoding: "u
 
 if (!fs.existsSync(keyFile)) fail(`Signing key missing: ${keyFile} (npx tauri signer generate --ci -w "${keyFile}")`);
 if (isPublic && !/^\d+\.\d+\.\d+$/.test(bump)) fail("A public release takes the exact version tested on the private channel (x.y.z).");
+// Public versions start at 0.2.0 (0.1.x were private test versions only)
+if (isPublic) {
+  const [maj, min] = bump.split(".").map(Number);
+  if (maj === 0 && min < 2) fail("Public versions start at 0.2.0: publish 0.2.0 (or later) on the private channel first, then here.");
+}
 if (!isPublic && !fs.existsSync(tokenFile)) fail(`Update token missing: ${tokenFile}`);
 const token = isPublic ? "" : fs.readFileSync(tokenFile, "utf8").trim();
 try {
