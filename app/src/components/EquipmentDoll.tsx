@@ -1,6 +1,7 @@
 // Equipment doll (weapons, armour, jewellery, flasks, charms) with item images,
 // rarity-coloured border, item sets and weapons I / II. Hover = full tooltip.
 import { useEffect, useRef, useState } from "react";
+import { itemMenu } from "./itemActions";
 import * as api from "../api";
 import { useStore } from "../store";
 import { hoverTip } from "./hovertip";
@@ -8,7 +9,6 @@ import { ItemArt } from "./sprites";
 import { slotName } from "../itemTypes";
 import { ContextMenu, type MenuAction } from "./ContextMenu";
 import { openItemEditor } from "./ItemEditor";
-import { confirmAction } from "./ui";
 
 // Position (px) of each slot in a 420 x 420 frame
 const LAYOUT: Record<string, { x: number; y: number; w: number; h: number }> = {
@@ -64,28 +64,7 @@ export function EquipmentDoll({
   const menuActions = (s: api.ItemSlot): MenuAction[] => {
     const it = s.item;
     if (!it || !s.itemId) return [{ label: "Create an item…", onClick: () => openItemEditor({ mode: "create", slot: s.name }) }];
-    const id = s.itemId;
-    return [
-      { label: "Edit…", onClick: () => openItemEditor({ mode: "edit", itemId: id, slot: s.name, replaceId: id }) },
-      { label: "Replace with a new item…", onClick: () => openItemEditor({ mode: "create", slot: s.name }) },
-      {
-        label: "Copy item text",
-        onClick: () =>
-          void api
-            .itemTooltip(id)
-            .then((r) => navigator.clipboard.writeText(r.raw))
-            .then(() => store.notify(`${it.name} copied`), (e) => store.setError(String(e))),
-      },
-      { label: "Unequip", separated: true, onClick: () => void store.mutate(`Unequipping ${it.name}…`, () => api.equipItem(s.name, 0)) },
-      {
-        label: "Delete from the build",
-        danger: true,
-        onClick: async () => {
-          if (await confirmAction(`Delete ${it.name}?`, { body: "It is removed from the build's items.", confirm: "Delete" }))
-            void store.mutate(`Deleting ${it.name}…`, async () => (await api.deleteItem(id), true));
-        },
-      },
-    ];
+    return itemMenu(store, { id: s.itemId, name: it.name, rarity: it.rarity, slot: s.name });
   };
   const swap = data.secondWeapons;
   const bySlot = new Map(data.slots.map((s) => [s.name, s]));

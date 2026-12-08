@@ -4658,6 +4658,9 @@ kbd { display: inline-grid; place-items: center; min-width: 16px; height: 16px; 
 }
 .socket-hole { width: 14px; height: 14px; border-radius: 50%; background: #0b0b0d; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.06); }
 .socket-btn.add { border-style: dashed; background: transparent; }
+.socket-btn.add.corrupt { border-color: #c2332e; color: #e0605a; }
+.corrupt-text { color: #e0605a; }
+.corrupt-check { margin-left: auto; }
 
 .item-list li > .grow {
   min-width: 0;
@@ -6087,6 +6090,9 @@ html.pane-root, html.pane-root body, html.pane-root #root { height: 100%; }
   color: var(--muted);
 }
 .dummy-count input { width: 52px; }
+.dummy-infusion { display: inline-flex; align-items: center; gap: 4px; }
+.dummy-infusion input[type="number"] { width: 58px; }
+.dummy-timeline span.infused { background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.35) 0 3px, transparent 3px 7px); }
 .dummy-step-tools { margin-left: auto; display: inline-flex; gap: 2px; }
 .dummy-step-nums { margin-top: 4px; }
 .dummy-bg { display: grid; gap: 4px; }
@@ -6176,4 +6182,31 @@ html.pane-root, html.pane-root body, html.pane-root #root { height: 100%; }
 .beta-tabs button.on {
   color: var(--text);
   background: var(--panel-3);
+}
+
+/* Dashboard title: rename button */
+.dash-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dash-title .rename-btn {
+  opacity: 0.45;
+  transition: opacity 0.12s;
+}
+.dash-title:hover .rename-btn,
+.dash-title .rename-btn:focus-visible {
+  opacity: 1;
+}
+
+/* Lineage supports: orange, apart from the usual supports */
+.lineage-name,
+.support-slot.lineage .support-slot-name {
+  color: #f0923f !important;
+}
+.support-slot.lineage {
+  --gem: #f0923f;
+}
+.tier-chip.lineage {
+  color: #f0923f;
 }

@@ -7,6 +7,7 @@ import { IconChevron } from "./icons";
 import { Modal, confirmAction } from "./ui";
 import { openTransfer } from "./BuildTransfer";
 import { NewBuildModal } from "./NewBuildModal";
+import { RenameBuildModal } from "./RenameBuild";
 
 function formatDate(ms: number) {
   return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -78,6 +79,7 @@ export function BuildPicker() {
   const store = useStore();
   const [src, setSrc] = useState<"app" | "pob">("app");
   const [newOpen, setNewOpen] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
   const o = store.overview;
   const title = o ? o.name || "Untitled build" : "Open a build";
   const sub = o ? [`Level ${o.level}`, o.ascendancy || o.className].filter(Boolean).join(", ") : "No build loaded";
@@ -172,6 +174,16 @@ export function BuildPicker() {
               disabled={!store.overview}
               onClick={() => {
                 close();
+                setRenameOpen(true);
+              }}
+            >
+              Rename this build…
+            </button>
+            <button
+              className="btn small"
+              disabled={!store.overview}
+              onClick={() => {
+                close();
                 openTransfer("export");
               }}
               title="Copy its PoB code, or save it as an .xml file (Ctrl+E)"
@@ -183,6 +195,7 @@ export function BuildPicker() {
       )}
     </Popover>
     {newOpen && <NewBuildModal onClose={() => setNewOpen(false)} />}
+    {renameOpen && <RenameBuildModal onClose={() => setRenameOpen(false)} />}
     </>
   );
 }

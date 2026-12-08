@@ -230,6 +230,18 @@ function ItemEditor({ req, onClose }: { req: EditorRequest; onClose: () => void 
                   <input defaultValue={state.name} onBlur={(e) => live({ name: e.target.value })} />
                 </label>
               )}
+              {state.baseVariants && (
+                <label className="field">
+                  <span>Base (Verisium)</span>
+                  <select value={state.baseVariant ?? 1} onChange={(e) => live({ baseVariant: Number(e.target.value) })}>
+                    {state.baseVariants.map((v, i) => (
+                      <option key={i} value={i + 1}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {state.variants && (
                 <label className="field">
                   <span>Variant</span>
@@ -315,8 +327,10 @@ function ItemEditor({ req, onClose }: { req: EditorRequest; onClose: () => void 
                 <SocketRow
                   sockets={state.sockets ?? []}
                   limit={state.socketLimit!}
+                  corrupted={!!state.corrupted}
                   onSet={(i, name) => apply(api.craftSetRune(i, name))}
                   onCount={(n) => apply(api.craftSetSockets(n))}
+                  onCorrupt={(on) => apply(api.craftSetCorrupted(on))}
                 />
               )}
             </>
@@ -787,14 +801,19 @@ function FixedLineRow({ line, onSet }: { line: api.FixedLine; onSet: (a: Paramet
 function SocketRow({
   sockets,
   limit,
+  corrupted,
   onSet,
   onCount,
+  onCorrupt,
 }: {
   sockets: NonNullable<api.CraftState["sockets"]>;
   limit: number;
+  corrupted: boolean;
   onSet: (index: number, name: string | null) => void;
   onCount: (n: number) => void;
+  onCorrupt: (on: boolean) => void;
 }) {
+  const extra = corrupted && sockets.length === limit;
   const [open, setOpen] = useState<number | null>(null);
   return (
     <div className="socket-row">
@@ -823,7 +842,12 @@ function SocketRow({
           </div>
         ))}
         {sockets.length < limit && (
-          <button className="socket-btn add" title="Add a socket (Artificer's Orb in game)" aria-label="Add a socket" onClick={() => onCount(sockets.length + 1)}>
+          <button
+            className={`socket-btn add ${corrupted && sockets.length === limit - 1 ? "corrupt" : ""}`}
+            title={corrupted && sockets.length === limit - 1 ? "Add the extra socket a Vaal Orb can give a corrupted item" : "Add a socket (Artificer's Orb in game)"}
+            aria-label="Add a socket"
+            onClick={() => onCount(sockets.length + 1)}
+          >
             <span aria-hidden>+</span>
           </button>
         )}
@@ -833,9 +857,13 @@ function SocketRow({
           Remove a socket
         </button>
       )}
-      <span className="muted small">
+      <span className={`small ${extra ? "corrupt-text" : "muted"}`} title={corrupted ? "Corrupted: one socket beyond the base's maximum" : undefined}>
         {sockets.length} / {limit}
       </span>
+      <label className="check small corrupt-check" title="A Vaal Orb can add one socket beyond the base's maximum. Unchecking removes that extra socket.">
+        <input type="checkbox" checked={corrupted} onChange={(e) => onCorrupt(e.target.checked)} />
+        <span className={corrupted ? "corrupt-text" : ""}>Corrupted</span>
+      </label>
     </div>
   );
 }

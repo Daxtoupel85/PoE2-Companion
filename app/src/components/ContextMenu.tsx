@@ -59,3 +59,15 @@ export function ContextMenu({ x, y, actions, onClose }: { x: number; y: number; 
     document.body,
   );
 }
+
+/** A right-click menu for a list: `open(event, actions)` shows it at the pointer, `menu` is the element to render. */
+export function useContextMenu() {
+  const [m, setM] = useState<{ x: number; y: number; actions: MenuAction[] } | null>(null);
+  const open = (e: { preventDefault(): void; stopPropagation(): void; clientX: number; clientY: number }, actions: MenuAction[]) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (actions.length) setM({ x: e.clientX, y: e.clientY, actions });
+  };
+  const menu = m ? <ContextMenu x={m.x} y={m.y} actions={m.actions} onClose={() => setM(null)} /> : null;
+  return { open, menu };
+}

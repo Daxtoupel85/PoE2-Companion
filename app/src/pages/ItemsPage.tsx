@@ -5,6 +5,8 @@
 // that slot, and clicking an item puts it there. Hover = full tooltip with the engine's comparison. The blocks can
 // still be moved and resized like on the other pages.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { itemMenu } from "../components/itemActions";
+import { useContextMenu } from "../components/ContextMenu";
 import * as api from "../api";
 import { usePageData } from "../hooks";
 import { hoverTip } from "../components/hovertip";
@@ -109,6 +111,7 @@ export function ItemsPage() {
     );
   }, [data, q.build, piece.build, kind.build, slot]);
 
+  const ctx = useContextMenu();
   if (error) return <div className="page-inner neg">{error}</div>;
   if (!data) return <div className="page-inner muted">Loading…</div>;
 
@@ -139,6 +142,12 @@ export function ItemsPage() {
             : openItemEditor({ mode: "edit", itemId: it.id, slot: it.slot ?? undefined, replaceId: it.id })
         }
         title={slot && !here ? `Click: equip in ${slotName(slot)}` : undefined}
+        onContextMenu={(e) =>
+          ctx.open(e, [
+            ...itemMenu(store, it, slot),
+            ...(node != null ? [{ label: "Replace with another jewel…", onClick: () => setSwap(it.slot!) }] : []),
+          ])
+        }
         {...hoverTip(
           `item:${it.id}:${slot ?? it.slot ?? ""}:${!it.slot || (!!slot && !here)}`,
           () => api.itemTooltip(it.id, slot ?? it.slot, !it.slot || (!!slot && !here)),
@@ -234,6 +243,7 @@ export function ItemsPage() {
   const catalogue = "max(520px, calc(100vh - 220px))";
   return (
     <div className="page-inner items-page">
+      {ctx.menu}
       <div className="page-head">
         <h2>Items</h2>
         <div className="row-actions">

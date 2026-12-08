@@ -97,6 +97,8 @@ export function GemPicker({ req, onClose }: { req: GemPickerRequest; onClose: ()
   const taken = useMemo(() => new Set((req.taken ?? []).filter((n) => n !== req.current?.name)), [req.taken, req.current?.name]);
   const [colors, setColors] = useState<Set<number>>(new Set());
   const [weapon, setWeapon] = useState<string | null>(null);
+  // Supports: gemcutter tier (level of the uncut support gem) or lineage supports
+  const [tier, setTier] = useState<number | "lineage" | null>(null);
   const weaponsInList = useMemo(() => {
     const seen = new Set<string>();
     for (const g of gems ?? []) for (const w of weaponsOf(g)) seen.add(w);
@@ -165,7 +167,7 @@ export function GemPicker({ req, onClose }: { req: GemPickerRequest; onClose: ()
         (kind === "all" || (kind === "support") === g.support) &&
         (!g.support || ((!fit || fit.has(g.id)) && !taken.has(g.name))) &&
         (colors.size === 0 || colors.has(g.color ?? 0)) &&
-        matchesWeapon(g, weapon) &&
+        (kind === "support" ? tier === null || (tier === "lineage" ? !!g.lineage : g.tier === tier && !g.lineage) : matchesWeapon(g, weapon)) &&
         words.every((w) => `${g.name} ${g.tags ?? ""}`.toLowerCase().includes(w)),
     );
     if (ranked) {
@@ -176,7 +178,7 @@ export function GemPicker({ req, onClose }: { req: GemPickerRequest; onClose: ()
       out.sort((a, b) => gain(b) - gain(a));
     }
     return out;
-  }, [gems, q, kind, colors, weapon, ranked, previews, fit, taken]);
+  }, [gems, q, kind, colors, weapon, tier, ranked, previews, fit, taken]);
 
   const shown = list.slice(0, 200);
   const rank = async () => {
@@ -275,6 +277,24 @@ export function GemPicker({ req, onClose }: { req: GemPickerRequest; onClose: ()
                 />
               ))}
             </div>
+            {kind === "support" ? (
+              <div className="weapon-filter" role="group" aria-label="Gemcutter tier">
+                {([1, 2, 3, 4, 5, "lineage"] as const).map((t) => (
+                  <button
+                    key={t}
+                    className={`weapon-chip tier-chip ${t === "lineage" ? "lineage" : ""} ${tier === t ? "on" : ""}`}
+                    title={t === "lineage" ? "Lineage supports" : `Supports cut from a level ${t} uncut support gem`}
+                    aria-pressed={tier === t}
+                    onClick={() => {
+                      setTier((cur) => (cur === t ? null : t));
+                      resetView();
+                    }}
+                  >
+                    <span>{t === "lineage" ? "Lineage" : `Tier ${t}`}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
             <div className="weapon-filter" role="group" aria-label="Weapon or spell school">
               {Object.entries(SCHOOLS).map(([k, sc]) => (
                 <button
@@ -308,6 +328,7 @@ export function GemPicker({ req, onClose }: { req: GemPickerRequest; onClose: ()
                 </button>
               ))}
             </div>
+            )}
           </div>
           {fit && kind !== "skill" && <p className="muted small">Only the supports that work with this group's skills are listed.</p>}
           <ul className="gem-picker-list" onMouseLeave={() => setHover(null)}>
@@ -327,7 +348,7 @@ export function GemPicker({ req, onClose }: { req: GemPickerRequest; onClose: ()
                   })()}
                 >
                   {g.icon ? <SpriteIcon sprite={g.icon} size={24} className="gem-mini" /> : <span className="dot" style={{ background: GEM_COLOR[g.color ?? 0] ?? "var(--muted)" }} />}
-                  <span className="gem-pick-name" style={{ color: GEM_COLOR[g.color ?? 0] }}>
+                  <span className={`gem-pick-name ${g.lineage ? "lineage-name" : ""}`} style={g.lineage ? undefined : { color: GEM_COLOR[g.color ?? 0] }}>
                     {g.name}
                   </span>
                   {weaponsOf(g).map((w) => (

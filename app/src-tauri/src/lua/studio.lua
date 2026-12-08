@@ -1385,6 +1385,14 @@ local function fixedLineValues(item, text)
   return { text = text, values = copyArr(nums), tiers = out, affixType = affixType }
 end
 
+-- How many rune sockets an item can have: its base's limit (Artificer's Orbs in game), one more when corrupted
+-- (a Vaal Orb can add a socket beyond the maximum), 6 at most as PoB reads them; 0 if the base takes none.
+local function socketCap(item)
+  local base = (item.base and item.base.socketLimit) or ((item.itemSocketCount or 0) > 0 and item.itemSocketCount) or 0
+  if base == 0 then return 0 end
+  return math.min(6, base + (item.corrupted and 1 or 0))
+end
+
 local function craftState(item, slotName)
   local it = build.itemsTab
   if not item then return { empty = true } end
@@ -1434,7 +1442,11 @@ local function craftState(item, slotName)
   end
   local variants
   if item.variantList and #item.variantList > 1 then variants = copyArr(item.variantList) end
+  -- Unique bases of patch 0.5's Verisium: the regular base, Runeforged or Runemastered versions (PoB's "Base Variant")
+  local baseVariants
+  if item.baseList and #item.baseList > 1 then baseVariants = copyArr(item.baseList) end
   return {
+    baseVariants = baseVariants, baseVariant = baseVariants and (item.selectedBase or 1) or nil,
     name = item.title or item.name, baseName = item.baseName, type = item.type, rarity = item.rarity,
     crafted = item.crafted and true or false, quality = item.quality, hasQuality = item.base and item.base.quality ~= nil or false,
     prefixes = item.crafted and affixSlots(item, "prefixes") or arr(),
@@ -1444,7 +1456,8 @@ local function craftState(item, slotName)
     level = item.requirements and item.requirements.level or 0,
     lines = lines, raw = item:BuildRaw(), sockets = itemSockets(item),
     -- How many rune sockets the base can have (Artificer's Orbs in game), 0 if none
-    socketLimit = (item.base and item.base.socketLimit) or ((item.itemSocketCount or 0) > 0 and item.itemSocketCount) or 0,
+    socketLimit = socketCap(item),
+    corrupted = item.corrupted and true or false,
   }
 end
 
@@ -1510,14 +1523,29 @@ function S.craftRunes()
   return out
 end
 
--- Number of rune sockets of the edited item (0 to the base's limit; PoB caps it at 6).
+-- Number of rune sockets of the edited item (0 to the base's limit, one more when corrupted; PoB caps it at 6).
 function S.craftSetSockets(a)
   if not craft then error("No item is being edited") end
-  local limit = (craft.base and craft.base.socketLimit) or 6
-  local n = math.max(0, math.min(math.floor(tonumber(a.count) or 0), limit, 6))
+  local n = math.max(0, math.min(math.floor(tonumber(a.count) or 0), socketCap(craft)))
   craft.itemSocketCount = n
   for k = n + 1, #craft.runes do craft.runes[k] = nil end
   craft:UpdateRunes()
+  craft:BuildAndParseRaw()
+  if craft.crafted then craft:Craft() end
+  return craftState(craft, craftSlot)
+end
+
+-- Corrupts the edited item (Vaal Orb) or takes the corruption back. A corrupted item can have one socket beyond
+-- its base's maximum; taking the corruption back removes that extra socket.
+function S.craftSetCorrupted(a)
+  if not craft then error("No item is being edited") end
+  craft.corrupted = a.on and true or nil
+  local cap = socketCap(craft)
+  if (craft.itemSocketCount or 0) > cap then
+    craft.itemSocketCount = cap
+    for k = cap + 1, #craft.runes do craft.runes[k] = nil end
+    craft:UpdateRunes()
+  end
   craft:BuildAndParseRaw()
   if craft.crafted then craft:Craft() end
   return craftState(craft, craftSlot)
@@ -2207,6 +2235,11 @@ function S.craftSet(a)
     item.variant = a.variant
     rebuild()
   end
+  if a.baseVariant and item.baseList and item.baseList[a.baseVariant] then
+    item.selectedBase = a.baseVariant
+    item:NormaliseVariantSelections()
+    rebuild()
+  end
   if a.affix then
     local key = a.affix.kind == "prefix" and "prefixes" or "suffixes"
     item[key][a.affix.index] = { modId = a.affix.modId or "None", range = a.affix.range or 0.5 }
@@ -2323,6 +2356,7 @@ local function gemInfo(gem)
     err = gem.errMsg, maxLevel = gem.gemData and gem.gemData.naturalMaxLevel or nil,
     reqLevel = gem.reqLevel, gemId = gem.gemId,
     fixed = (gem.fromItem or gem.fromTree) and true or nil,
+    lineage = (gem.gemData and gem.gemData.tags and gem.gemData.tags.lineage) and true or nil,
   }
 end
 
@@ -2499,21 +2533,52 @@ local function envSkill(g, ge)
   end
 end
 
+-- Infusions the engine knows as a Configuration option of one skill (Arc's "Lightning Infused?"): var and label
+local function configInfusion(skillName)
+  local okList, list = pcall(require, "Modules.ConfigOptions")
+  for _, v in ipairs(okList and list or {}) do
+    if v.type == "check" and v.var and v.label and v.label:match("Infused") and v.ifSkill and not v.ifOption then
+      local names = type(v.ifSkill) == "table" and v.ifSkill or { v.ifSkill }
+      for _, n in ipairs(names) do
+        if n == skillName then return { var = v.var, label = (v.label:gsub("%?$", ""):gsub(" Infused", "-Infused")) } end
+      end
+    end
+  end
+end
+
+-- Configuration options the dummy may set for one step only (infusions above, the Combo count)
+local function dummyVarAllowed(var)
+  if var == "multiplierCombo" then return true end
+  local okList, list = pcall(require, "Modules.ConfigOptions")
+  for _, v in ipairs(okList and list or {}) do
+    if v.var == var then return v.type == "check" and v.label ~= nil and v.label:match("Infused") ~= nil end
+  end
+  return false
+end
+
 function S.dummySkills()
   local out = arr()
+  local env = build.calcsTab.mainEnv
+  local usesCombo = env and env.multipliersUsed and env.multipliersUsed.ComboStacks and true or false
   for i, g in ipairs(build.skillsTab.socketGroupList) do
     if g.enabled ~= false and g.displaySkillList then
       for k, skill in ipairs(g.displaySkillList) do
         local ge = skill.activeEffect and skill.activeEffect.grantedEffect
         if ge and skillDealsDamage(skill) then
           local sets = arr()
-          for n, set in ipairs(ge.statSets or {}) do sets[#sets + 1] = { index = n, label = set.label or ("Variant " .. n) } end
+          local infused = arr()
+          for n, set in ipairs(ge.statSets or {}) do
+            sets[#sets + 1] = { index = n, label = set.label or ("Variant " .. n) }
+            -- An infused variant replaces the skill's base use when an infusion is consumed (Cold-Infused Spark…)
+            if n > 1 and set.label and set.label:match("Infused") then infused[#infused + 1] = { index = n, label = set.label } end
+          end
           local es = envSkill(g, ge)
           local triggered = es and (es.triggeredBy ~= nil or (es.skillData and es.skillData.triggered) or (es.skillFlags and es.skillFlags.triggered)) or false
           local okName, name = pcall(build.calcsTab.calcs.getActiveSkillDisplayName, skill)
           out[#out + 1] = {
             group = i, skill = k, name = okName and name or ge.name, groupLabel = strip(g.displayLabel or g.label or ""),
             statSets = sets, triggered = triggered and true or false, fullDPS = g.includeInFullDPS and true or false,
+            infused = #infused > 0 and infused or nil, infusionOption = configInfusion(ge.name), combo = usesCombo or nil,
           }
         end
       end
@@ -2537,10 +2602,27 @@ function S.dummyStep(a)
     src.statSet = src.statSet or {}
     src.statSet[ge.id] = a.statSet
   end
-  local calcFunc = build.calcsTab:GetMiscCalculator(build)
-  local ok, o = pcall(calcFunc, { mainSocketGroup = a.group }, false)
+  -- Configuration of this step only (infused or not, Combo count), put back right after
+  local input = build.configTab.configSets[build.configTab.activeConfigSetId].input
+  local savedInput, changed = {}, false
+  for var, val in pairs(type(a.config) == "table" and a.config or {}) do
+    if dummyVarAllowed(var) then
+      savedInput[var] = { input[var] }
+      if var == "multiplierCombo" then input[var] = math.max(0, math.floor(tonumber(val) or 0)) else input[var] = val and true or false end
+      changed = true
+    end
+  end
+  if changed then build.configTab:BuildModList() end
+  local ok, o = pcall(function()
+    local calcFunc = build.calcsTab:GetMiscCalculator(build)
+    return calcFunc({ mainSocketGroup = a.group }, false)
+  end)
   g.mainActiveSkill = savedMain
   if src and a.statSet then src.statSet[ge.id] = savedSet end
+  if changed then
+    for var, v in pairs(savedInput) do input[var] = v[1] end
+    build.configTab:BuildModList()
+  end
   if not ok then error(o) end
   local speed = num(o.HitSpeed) or num(o.Speed) or 0
   local total = num(o.TotalDPS) or 0
@@ -3095,6 +3177,7 @@ function S.gemList()
       if weapons then table.sort(weapons) end
       out[#out + 1] = {
         id = id, name = gem.name, support = ge.support or false, icon = gemIcon(ge), gemType = gem.gemType,
+        tier = (gem.Tier and gem.Tier > 0) and gem.Tier or nil, lineage = (gem.tags and gem.tags.lineage) and true or nil,
         color = ge.color, tags = gem.tagString or nil, maxLevel = gem.naturalMaxLevel, weapons = weapons,
       }
     end
@@ -3159,6 +3242,15 @@ local DEMO_ITEMS = {
 }
 
 -- Blank build: level 1, PoB's default class (pick yours in the tree), nothing equipped
+-- Renames the open build (its name in the app and in the saved file's name suggestion).
+function S.setBuildName(a)
+  local name = type(a and a.name) == "string" and a.name:gsub("^%s+", ""):gsub("%s+$", "") or ""
+  if name == "" then error("The build needs a name.") end
+  build.buildName = name
+  build.modFlag = true
+  return { ok = true }
+end
+
 function S.blankBuild(a)
   a = a or {}
   newBuild()

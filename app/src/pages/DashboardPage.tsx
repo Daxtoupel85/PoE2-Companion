@@ -1,6 +1,7 @@
 // Dashboard: build overview (key numbers, equipment, skills dealing the most DPS,
 // ascendancy, zoomable mini tree). Equal-height, movable blocks.
 import { useEffect, useMemo, useState } from "react";
+import { RenameBuildModal } from "../components/RenameBuild";
 import * as api from "../api";
 import { useStore } from "../store";
 import { fmt, usePageData, useSkillDps } from "../hooks";
@@ -31,6 +32,7 @@ export function DashboardPage() {
     loadTreeData(state?.version).then(setTree, () => {});
   }, [state?.version]);
 
+  const [renaming, setRenaming] = useState(false);
   const ov = store.overview!;
   const o = sum?.out ?? {};
   const v = (k: string) => o[k] ?? 0;
@@ -40,7 +42,16 @@ export function DashboardPage() {
     <div className="page-inner dashboard">
       <div className="dash-hero">
         <div>
-          <h1>{ov.name || "Untitled build"}</h1>
+          <h1 className="dash-title">
+            {ov.name || "Untitled build"}
+            <button className="icon-btn rename-btn" onClick={() => setRenaming(true)} title="Rename this build" aria-label="Rename this build">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
+          </h1>
+          {renaming && <RenameBuildModal onClose={() => setRenaming(false)} />}
           <div className="muted">
             {ov.ascendancy ?? ov.className}, level {ov.level}
             {ov.mainSkill ? `, ${ov.mainSkill}` : ""}

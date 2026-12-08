@@ -1,6 +1,8 @@
 // Skill cards: active gem (game icon, name in the gem's colour, type) and its
 // supports linked as a tree, each in its colour (red = Strength, green = Dexterity, blue = Intelligence).
 import * as api from "../api";
+import { confirmAction } from "./ui";
+import { useContextMenu, type MenuAction } from "./ContextMenu";
 import { fmt } from "../hooks";
 import { useStore } from "../store";
 import { hoverTip } from "./hovertip";
@@ -67,8 +69,27 @@ export function SkillCards({
   onAdd?: () => void;
 }) {
   const store = useStore();
+  const ctx = useContextMenu();
+  const groupMenu = (g: api.SkillGroup, active: api.Gem | undefined, isMain: boolean): MenuAction[] => {
+    const out: MenuAction[] = [];
+    if (onSelect) out.push({ label: "Edit group…", onClick: () => onSelect(g.index) });
+    if (active && !active.support && !isMain)
+      out.push({ label: "Make it the main skill", onClick: () => void store.mutate("Setting main skill…", () => api.setMainSkill({ group: g.index })) });
+    if (active && !active.support)
+      out.push({ label: g.fullDPS ? "Remove from fDPS" : "Add to fDPS", onClick: () => void store.mutate("Updating Full DPS…", () => api.setGroup(g.index, { fullDPS: !g.fullDPS })) });
+    out.push({ label: g.enabled ? "Disable group" : "Enable group", onClick: () => void store.mutate("Updating the group…", () => api.setGroup(g.index, { enabled: !g.enabled })) });
+    if (!g.source)
+      out.push({
+        label: "Delete group",
+        danger: true,
+        separated: true,
+        onClick: async () => {
+          if (await confirmAction("Delete this skill group?", { confirm: "Delete" })) void store.mutate("Deleting the group…", () => api.deleteGroup(g.index));
+        },
+      });
+    return out;
+  };
   const dpsOf = (i: number) => dps?.find((d) => d.index === i)?.dps;
-  const maxDps = Math.max(1, ...(dps ?? []).map((d) => d.dps ?? 0));
   return (
     <div className={onSlot ? "skill-rows" : "skill-cards"}>
       {groups.map((g) => {
@@ -81,6 +102,7 @@ export function SkillCards({
             key={g.index}
             className={`skill-card ${selected === g.index ? "selected" : ""} ${g.enabled ? "" : "disabled"} ${onSelect ? "clickable" : ""}`}
             onClick={() => onSelect?.(g.index)}
+            onContextMenu={(e) => ctx.open(e, groupMenu(g, active, isMain))}
           >
             {active ? (
               <div
@@ -101,6 +123,7 @@ export function SkillCards({
                     {active.quality ? ` · ${active.quality}%` : ""}
                   </span>
                 </div>
+                {g.weaponSets && <WeaponSets g={g} />}
                 {onSelect && (
                   <button
                     className={`star ${isMain ? "on" : ""}`}
@@ -139,28 +162,19 @@ export function SkillCards({
             )}
             <div className="skill-foot">
               {g.source && <span className="tag">item / tree</span>}
-              {d !== undefined && d > 0 ? (
-                <>
-                  <span className="bar-track">
-                    <span className="bar-fill" style={{ width: `${(d / maxDps) * 100}%` }} />
-                  </span>
-                  <span className="small num">{fmt(d)} DPS</span>
-                </>
-              ) : (
-                <span className="grow" />
-              )}
-              {g.weaponSets && <WeaponSets g={g} />}
+              {d !== undefined && d > 0 ? <span className="small num skill-dps">{fmt(d)} DPS</span> : null}
+              <span className="grow" />
               {active && !active.support && (g.fullDPS || (d ?? 0) > 0) && (
                 <button
                   className={`fulldps-toggle ${g.fullDPS ? "on" : ""}`}
                   aria-pressed={g.fullDPS}
-                  title={g.fullDPS ? "Counted in Full DPS: click to remove" : "Add this group to Full DPS"}
+                  title={g.fullDPS ? "Counted in Full DPS (fDPS): click to remove" : "Add this group to Full DPS (fDPS)"}
                   onClick={(e) => {
                     e.stopPropagation();
                     void store.mutate("Updating Full DPS…", () => api.setGroup(g.index, { fullDPS: !g.fullDPS }));
                   }}
                 >
-                  {g.fullDPS ? "In Full DPS" : "+ Full DPS"}
+                  {g.fullDPS ? "fDPS" : "+ fDPS"}
                 </button>
               )}
             </div>
@@ -178,10 +192,25 @@ export function SkillCards({
                 return (
                   <button
                     key={i}
-                    className={`support-slot ${s.enabled ? "" : "off"}`}
+                    className={`support-slot ${s.enabled ? "" : "off"} ${s.lineage ? "lineage" : ""}`}
                     style={{ "--gem": s.color ?? "var(--muted)" } as React.CSSProperties}
                     disabled={s.fixed}
                     onClick={() => onSlot({ group: g.index, gem: i + 1, current: { name: s.name, support: s.support }, taken })}
+                    onContextMenu={(e) =>
+                      ctx.open(
+                        e,
+                        s.fixed
+                          ? []
+                          : [
+                              { label: "Change support…", onClick: () => onSlot({ group: g.index, gem: i + 1, current: { name: s.name, support: s.support }, taken }) },
+                              {
+                                label: s.enabled ? "Disable" : "Enable",
+                                onClick: () => void store.mutate("Updating the gem…", () => api.setGem(g.index, i + 1, { enabled: !s.enabled })),
+                              },
+                              { label: "Remove", danger: true, separated: true, onClick: () => void store.mutate("Removing the gem…", () => api.removeGem(g.index, i + 1)) },
+                            ],
+                      )
+                    }
                     aria-label={`${s.name}: change this support`}
                     {...hoverTip(
                       `gem:${g.index}:${i}:${s.name}:${s.level}:${s.quality}`,
@@ -200,6 +229,7 @@ export function SkillCards({
                     key={`empty${k}`}
                     className="support-slot empty"
                     onClick={() => onSlot({ group: g.index, support: true, taken })}
+                    onContextMenu={(e) => ctx.open(e, [{ label: "Add a support…", onClick: () => onSlot({ group: g.index, support: true, taken }) }])}
                     title="Add a support gem"
                     aria-label="Add a support gem"
                   >
@@ -211,6 +241,7 @@ export function SkillCards({
           </div>
         );
       })}
+      {ctx.menu}
       {onAdd && (
         <button className="skill-card add-card" onClick={onAdd}>
           <span className="gem-icon-box empty" />

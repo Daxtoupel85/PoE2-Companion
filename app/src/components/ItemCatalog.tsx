@@ -2,6 +2,7 @@
 // filter and a search on names and effects ("leech", "maximum life", "critical"…). When a slot is picked on
 // the equipment doll, both blocks only show what fits that slot and an item goes straight into it.
 import { useEffect, useMemo, useState } from "react";
+import { useContextMenu, type MenuAction } from "./ContextMenu";
 import { useStore } from "../store";
 import * as api from "../api";
 import { hoverTip, TipLines } from "./hovertip";
@@ -140,12 +141,41 @@ export function CatalogBlock({
   }, [list, slot, piece, words, sort, itemKind]);
   useEffect(() => onCount?.(results.length), [results.length, onCount]);
 
+  const ctx = useContextMenu();
+  const dbMenu = (e: api.DbEntry): MenuAction[] => {
+    const add = async (equip: boolean) => {
+      const r = await store.mutate(equip ? "Adding and equipping…" : "Adding…", () => api.dbAdd(kind, e.key, equip ? (slot ?? undefined) : undefined, equip));
+      if (r) store.notify(r.slot ? `${e.name} equipped (${slotName(r.slot)})` : `${e.name} added to the build`);
+    };
+    return [
+      { label: "Details…", onClick: () => setSel(e) },
+      { label: slot ? `Equip in ${slotName(slot)}` : "Add and equip", onClick: () => void add(true) },
+      { label: "Add without equipping", onClick: () => void add(false) },
+      {
+        label: kind === "unique" ? "Set values first…" : "Craft it first…",
+        onClick: () => openItemEditor(kind === "unique" ? { mode: "unique", uniqueKey: e.key, slot: slot ?? undefined } : { mode: "create", base: e.key, slot: slot ?? undefined }),
+      },
+      {
+        label: "Copy item text",
+        separated: true,
+        onClick: () =>
+          void api
+            .dbTooltip(kind, e.key)
+            .then((t) => navigator.clipboard.writeText(t.raw))
+            .then(() => store.notify(`${e.name} copied`), (err) => store.setError(String(err))),
+      },
+    ];
+  };
   const art = (e: api.DbEntry) => <ItemArt item={{ name: e.name, title: e.name, baseName: e.base ?? e.name, rarity: kind === "unique" ? "UNIQUE" : "NORMAL" }} />;
   return (
     <>
       <ul className="db-list">
         {results.slice(0, MAX_ROWS).map(({ e, hits }) => (
-          <li key={e.key} className={sel?.key === e.key ? "selected" : ""} onClick={() => setSel(e)} {...hoverTip(`db:${kind}:${e.key}:${slot ?? ""}`, () => api.dbTooltip(kind, e.key), art(e))}>
+          <li
+            key={e.key}
+            className={sel?.key === e.key ? "selected" : ""}
+            onClick={() => setSel(e)}
+            onContextMenu={(ev) => ctx.open(ev, dbMenu(e))} {...hoverTip(`db:${kind}:${e.key}:${slot ?? ""}`, () => api.dbTooltip(kind, e.key), art(e))}>
             <div className="db-row-head">
               <span className="thumb-box">{art(e)}</span>
               <span className={kind === "unique" ? "unique-name" : "base-name"}>{e.name}</span>
@@ -176,6 +206,7 @@ export function CatalogBlock({
         {results.length > MAX_ROWS && <li className="muted small db-more">{results.length - MAX_ROWS} more: refine the search.</li>}
         {results.length === 0 && <li className="muted db-more">No item matches.</li>}
       </ul>
+      {ctx.menu}
       {sel && (
         <Modal title={sel.name} onClose={() => setSel(null)}>
           <DbDetail kind={kind} entry={sel} slot={slot} onDone={() => setSel(null)} />

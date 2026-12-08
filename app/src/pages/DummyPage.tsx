@@ -7,7 +7,9 @@ import { useStore } from "../store";
 import { fmt, usePageData } from "../hooks";
 
 /** `statSets`: the variants one use deals together (Projectile + Explosion; + Firebolts when Fire-Infused) */
-type Step = { id: string; group: number; skill: number; statSets: number[]; count: number };
+/** Infused uses: the first `n` uses of the step in each `every` seconds consume an infusion */
+type Infusion = { on: boolean; n: number; every: number };
+type Step = { id: string; group: number; skill: number; statSets: number[]; count: number; infusion?: Infusion; combo?: number };
 type Saved = { steps: Step[]; seconds: number; background: string[] };
 
 const skillKey = (s: { group: number; skill: number }) => `${s.group}:${s.skill}`;
@@ -26,9 +28,41 @@ function load(key: string): Saved | null {
   }
 }
 
+const canInfuse = (sk?: api.DummySkill) => !!(sk?.infused?.length || sk?.infusionOption);
+const infusionLabel = (sk: api.DummySkill) => sk.infused?.[0]?.label ?? sk.infusionOption?.label ?? "Infused";
+
+/** Engine measures of one use of a step: one per variant, with the step's own Configuration (infused or not, Combo) */
+function stepKeys(s: Step, sk: api.DummySkill | undefined, infused: boolean): string[] {
+  const cfg: [string, boolean | number][] = [];
+  if (sk?.infusionOption) cfg.push([sk.infusionOption.var, infused]);
+  if (sk?.combo && s.combo) cfg.push(["multiplierCombo", s.combo]);
+  let sets = s.statSets;
+  if (infused && sk?.infused?.length) {
+    const inf = sk.infused.map((x) => x.index);
+    const base = sk.statSets[0]?.index ?? 1;
+    sets = [...new Set([...sets.filter((x) => x !== base && !inf.includes(x)), inf[0]])].sort((a, b) => a - b);
+  }
+  const suffix = cfg.length ? "|" + cfg.map(([k, v]) => `${k}=${v}`).join(",") : "";
+  return sets.map((v) => stepKey({ ...s, statSet: v }) + suffix);
+}
+
+function parseKey(k: string) {
+  const [main, cfg] = k.split("|");
+  const [group, skill, statSet] = main.split(":").map(Number);
+  const config = cfg
+    ? Object.fromEntries(
+        cfg.split(",").map((p) => {
+          const [a, b] = p.split("=");
+          return [a, b === "true" ? true : b === "false" ? false : Number(b)] as [string, boolean | number];
+        }),
+      )
+    : undefined;
+  return { group, skill, statSet, config };
+}
+
 /** One use of a step: its variants' damage added up (they come from the same cast), its use time and cooldown */
-function useOf(s: Step, info: Map<string, api.DummyStep>) {
-  const parts = s.statSets.map((v) => info.get(stepKey({ ...s, statSet: v })));
+function useOf(keys: string[], info: Map<string, api.DummyStep>) {
+  const parts = keys.map((k) => info.get(k));
   if (!parts.length || parts.some((p) => !p)) return undefined;
   const ps = parts as api.DummyStep[];
   return {
@@ -39,39 +73,57 @@ function useOf(s: Step, info: Map<string, api.DummyStep>) {
   };
 }
 
-type Cast = { step: number; start: number; end: number };
+type Cast = { step: number; start: number; end: number; infused: boolean };
+type KeysOf = (s: Step, infused: boolean) => string[];
 
 /** Lays the rotation on the fight: steps in order, again and again; a skill on cooldown waits; a use that would end
  * after the fight is left out. */
-function simulate(steps: Step[], info: Map<string, api.DummyStep>, seconds: number) {
+function simulate(steps: Step[], info: Map<string, api.DummyStep>, seconds: number, keysOf: KeysOf) {
   const casts: Cast[] = [];
-  const perStep = new Map<string, { damage: number; uses: number }>();
+  const perStep = new Map<string, { damage: number; uses: number; infused: number }>();
+  // Infused uses of each step in the current window
+  const window = new Map<string, { w: number; used: number }>();
   const ready = new Map<string, number>();
   let t = 0;
   let total = 0;
   let idle = 0;
-  const usable = steps.some((s) => (useOf(s, info)?.time ?? 0) > 0);
+  const usable = steps.some((s) => (useOf(keysOf(s, false), info)?.time ?? 0) > 0);
   if (!usable) return { casts, perStep, total, idle };
   let guard = 0;
   outer: while (t < seconds && guard++ < 20000) {
     for (let i = 0; i < steps.length; i++) {
       const s = steps[i];
-      const inf = useOf(s, info);
-      if (!inf || !inf.time) continue;
+      const plain = useOf(keysOf(s, false), info);
+      if (!plain || !plain.time) continue;
       for (let c = 0; c < Math.max(1, s.count); c++) {
         const r = ready.get(skillKey(s)) ?? 0;
         if (r > t) {
           idle += Math.min(r, seconds) - t;
           t = r;
         }
-        if (t + inf.time > seconds + 1e-9) break outer;
-        casts.push({ step: i, start: t, end: t + inf.time });
+        // An infusion left in this window: this use consumes it
+        let infused = false;
+        let inf = plain;
+        if (s.infusion?.on && s.infusion.n > 0 && s.infusion.every > 0) {
+          const w = Math.floor(t / s.infusion.every + 1e-9);
+          const cur = window.get(s.id);
+          const used = cur && cur.w === w ? cur.used : 0;
+          const infUse = used < s.infusion.n ? useOf(keysOf(s, true), info) : undefined;
+          if (infUse?.time) {
+            infused = true;
+            inf = infUse;
+            window.set(s.id, { w, used: used + 1 });
+          }
+        }
+        if (t + (inf.time ?? 0) > seconds + 1e-9) break outer;
+        casts.push({ step: i, start: t, end: t + inf.time!, infused });
         if (inf.cooldown) ready.set(skillKey(s), t + inf.cooldown);
-        t += inf.time;
+        t += inf.time!;
         total += inf.damage;
-        const p = perStep.get(s.id) ?? { damage: 0, uses: 0 };
+        const p = perStep.get(s.id) ?? { damage: 0, uses: 0, infused: 0 };
         p.damage += inf.damage;
         p.uses += 1;
+        if (infused) p.infused += 1;
         perStep.set(s.id, p);
       }
     }
@@ -102,9 +154,13 @@ export function DummyPage() {
   const [measuring, setMeasuring] = useState(false);
   // Every skill's first variant (to sort them: cast in the rotation, or firing on its own), plus the steps' variants
   const firstKey = (sk: api.DummySkill) => stepKey({ ...sk, statSet: sk.statSets[0]?.index ?? 1 });
+  const keysOf: KeysOf = (s, infused) => stepKeys(s, skills?.find((x) => x.group === s.group && x.skill === s.skill), infused);
   const wanted = useMemo(() => {
     const keys = new Set((skills ?? []).map(firstKey));
-    for (const s of state.steps) for (const v of s.statSets) keys.add(stepKey({ ...s, statSet: v }));
+    for (const s of state.steps) {
+      for (const k of keysOf(s, false)) keys.add(k);
+      if (s.infusion?.on) for (const k of keysOf(s, true)) keys.add(k);
+    }
     return [...keys];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.steps, skills]);
@@ -120,9 +176,9 @@ export function DummyPage() {
     setMeasuring(true);
     void (async () => {
       for (const k of todo) {
-        const [group, skill, statSet] = k.split(":").map(Number);
+        const { group, skill, statSet, config } = parseKey(k);
         try {
-          const r = await api.dummyStep(group, skill, statSet);
+          const r = await api.dummyStep(group, skill, statSet, config);
           if (!alive) return;
           base.set(k, r);
           setInfo(new Map(base));
@@ -166,7 +222,11 @@ export function DummyPage() {
   }, [allKnown, skills]);
 
   const seconds = Math.max(1, Math.min(600, state.seconds || 10));
-  const sim = useMemo(() => simulate(state.steps, info, seconds), [state.steps, info, seconds]);
+  const sim = useMemo(
+    () => simulate(state.steps, info, seconds, keysOf),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.steps, info, seconds, skills],
+  );
 
   // Background skills (triggered spells, totems…) deal their own DPS the whole fight
   const background = (skills ?? [])
@@ -174,7 +234,13 @@ export function DummyPage() {
     .map((s) => ({ s, inf: info.get(stepKey({ ...s, statSet: s.statSets[0]?.index ?? 1 })) }));
   const bgDamage = background.reduce((a, b) => a + ((b.inf?.hitDps ?? 0) + (b.inf?.minionDps ?? 0)) * seconds, 0);
   // Ailments and skill DoTs do not stack between skills: the strongest of the skills used, kept up all fight
-  const used = [...state.steps.filter((s) => sim.perStep.get(s.id)).flatMap((s) => useOf(s, info)?.parts ?? []), ...background.map((b) => b.inf)].filter(Boolean) as api.DummyStep[];
+  const used = [
+    ...state.steps.filter((s) => sim.perStep.get(s.id)).flatMap((s) => [
+      ...(useOf(keysOf(s, false), info)?.parts ?? []),
+      ...((sim.perStep.get(s.id)?.infused ?? 0) > 0 ? (useOf(keysOf(s, true), info)?.parts ?? []) : []),
+    ]),
+    ...background.map((b) => b.inf),
+  ].filter(Boolean) as api.DummyStep[];
   const best = (k: "ignite" | "bleed" | "poison" | "dot") => Math.max(0, ...used.map((u) => u[k] ?? 0));
   const ailments = [
     { label: "Ignite", dps: best("ignite") },
@@ -222,7 +288,8 @@ export function DummyPage() {
           <ol className="dummy-steps">
             {state.steps.map((s, i) => {
               const sk = skillOf(s);
-              const inf = useOf(s, info);
+              const inf = useOf(keysOf(s, false), info);
+              const infUse = s.infusion?.on ? useOf(keysOf(s, true), info) : undefined;
               const p = sim.perStep.get(s.id);
               return (
                 <li key={s.id} style={{ borderLeftColor: COLORS[i % COLORS.length] }}>
@@ -233,7 +300,7 @@ export function DummyPage() {
                       onChange={(e) => {
                         const [group, skill] = e.target.value.split(":").map(Number);
                         const next = skills.find((x) => x.group === group && x.skill === skill);
-                        setStep(s.id, { group, skill, statSets: [next?.statSets[0]?.index ?? 1] });
+                        setStep(s.id, { group, skill, statSets: [next?.statSets[0]?.index ?? 1], infusion: undefined, combo: undefined });
                       }}
                     >
                       {castable.map((x) => (
@@ -264,6 +331,52 @@ export function DummyPage() {
                         })}
                       </span>
                     )}
+                    {sk && canInfuse(sk) && (
+                      <span className="dummy-infusion" title="Uses that consume an infusion: the first ones of the step in each window. Only this page counts them; the build's numbers do not change.">
+                        <label className="check small">
+                          <input
+                            type="checkbox"
+                            checked={!!s.infusion?.on}
+                            onChange={(e) => setStep(s.id, { infusion: { n: s.infusion?.n ?? 1, every: s.infusion?.every ?? 10, on: e.target.checked } })}
+                          />
+                          {infusionLabel(sk)}
+                        </label>
+                        {s.infusion?.on && (
+                          <>
+                            <input
+                              type="number"
+                              min={1}
+                              max={50}
+                              value={s.infusion.n}
+                              aria-label="Infused uses per window"
+                              onChange={(e) => setStep(s.id, { infusion: { ...s.infusion!, n: Math.max(1, Math.min(50, Number(e.target.value) || 1)) } })}
+                            />
+                            <span className="muted small">every</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={600}
+                              value={s.infusion.every}
+                              aria-label="Window in seconds"
+                              onChange={(e) => setStep(s.id, { infusion: { ...s.infusion!, every: Math.max(1, Math.min(600, Number(e.target.value) || 1)) } })}
+                            />
+                            <span className="muted small">s</span>
+                          </>
+                        )}
+                      </span>
+                    )}
+                    {sk?.combo && (
+                      <label className="dummy-count" title="Combo count when this skill is used (the build's Configuration is not changed)">
+                        Combo
+                        <input
+                          type="number"
+                          min={0}
+                          max={50}
+                          value={s.combo ?? 0}
+                          onChange={(e) => setStep(s.id, { combo: Math.max(0, Math.min(50, Number(e.target.value) || 0)) || undefined })}
+                        />
+                      </label>
+                    )}
                     <label className="dummy-count" title="Uses in a row">
                       ×
                       <input type="number" min={1} max={20} value={s.count} onChange={(e) => setStep(s.id, { count: Math.max(1, Math.min(20, Number(e.target.value) || 1)) })} />
@@ -286,7 +399,8 @@ export function DummyPage() {
                         <>
                           {fmt(inf.damage)} per use · {inf.time.toFixed(2)} s
                           {inf.cooldown ? ` · ${inf.cooldown.toFixed(2)} s cooldown` : ""}
-                          {p ? ` · ${p.uses} use${p.uses > 1 ? "s" : ""}, ${fmt(p.damage)} in the fight` : " · not used in this fight"}
+                          {s.infusion?.on && sk ? (infUse ? ` · ${fmt(infUse.damage)} per ${infusionLabel(sk)} use` : " · measuring the infused use…") : ""}
+                          {p ? ` · ${p.uses} use${p.uses > 1 ? "s" : ""}${p.infused ? ` (${p.infused} infused)` : ""}, ${fmt(p.damage)} in the fight` : " · not used in this fight"}
                         </>
                       ) : (
                         "This skill has no use time: it cannot be cast in a rotation."
@@ -354,7 +468,8 @@ export function DummyPage() {
               <span
                 key={i}
                 style={{ left: `${(c.start / seconds) * 100}%`, width: `${((c.end - c.start) / seconds) * 100}%`, background: COLORS[c.step % COLORS.length] }}
-                title={`${skillOf(state.steps[c.step])?.name ?? ""} at ${c.start.toFixed(2)} s`}
+                className={c.infused ? "infused" : undefined}
+                title={`${skillOf(state.steps[c.step])?.name ?? ""}${c.infused ? " (infused)" : ""} at ${c.start.toFixed(2)} s`}
               />
             ))}
           </div>
@@ -377,6 +492,7 @@ export function DummyPage() {
                       <span className="dummy-dot" style={{ background: COLORS[i % COLORS.length] }} />
                       {sk?.name}
                       {v ? <span className="muted"> ({v})</span> : null}
+                      {p.infused ? <span className="muted"> · {p.infused} infused</span> : null}
                     </td>
                     <td className="num">{fmt(p.damage)}</td>
                     <td className="num muted">{totalDamage > 0 ? `${((p.damage / totalDamage) * 100).toFixed(1)}%` : ""}</td>

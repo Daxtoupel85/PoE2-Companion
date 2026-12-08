@@ -96,6 +96,7 @@ export interface NewBuildOptions {
   classId?: number;
   ascId?: number;
 }
+export const setBuildName = (name: string) => studio<{ ok: boolean }>("setBuildName", { name });
 export const newBlankBuild = (opts?: NewBuildOptions) => studio<{ ok: boolean }>("blankBuild", opts ?? {});
 export interface ClassChoice {
   id: number;
@@ -408,6 +409,7 @@ export interface Gem {
   reqLevel?: number;
   gemId?: string;
   fixed?: boolean;
+  lineage?: boolean;
 }
 export interface SkillGroup {
   index: number;
@@ -447,6 +449,10 @@ export interface GemListEntry {
   maxLevel?: number;
   /** Weapons the skill needs, PoB's names ("Spear", "One Hand Mace", "Staff" = quarterstaff…) */
   weapons?: string[];
+  /** Gem tier: the level of the uncut gem (gemcutter) it is cut from */
+  tier?: number;
+  /** Lineage support (unique supports named after a character) */
+  lineage?: boolean;
 }
 export const getSkills = () => studio<{ groups: SkillGroup[]; main: MainSkill }>("skills");
 /** `dps`: what the group deals on its own. `full` (groups ticked for Full DPS): its share of PoB's Full DPS, without
@@ -474,6 +480,12 @@ export interface DummySkill {
   statSets: { index: number; label: string }[];
   triggered: boolean;
   fullDPS: boolean;
+  /** Variants used when an infusion is consumed: they replace the base use (Cold-Infused Spark…) */
+  infused?: { index: number; label: string }[];
+  /** Infusion the engine reads as a Configuration option of this skill (Arc's "Lightning Infused?") */
+  infusionOption?: { var: string; label: string };
+  /** The build reads a Combo count */
+  combo?: boolean;
 }
 /** Dummy: engine numbers of one use of a skill variant */
 export interface DummyStep {
@@ -488,7 +500,9 @@ export interface DummyStep {
   dot?: number;
 }
 export const dummySkills = () => studio<DummySkill[]>("dummySkills");
-export const dummyStep = (group: number, skill: number, statSet: number) => studio<DummyStep>("dummyStep", { group, skill, statSet });
+/** `config`: Configuration of this measure only (infused or not, Combo count), put back right after */
+export const dummyStep = (group: number, skill: number, statSet: number, config?: Record<string, boolean | number>) =>
+  studio<DummyStep>("dummyStep", { group, skill, statSet, config });
 /** Gem ids worth measuring for the group: supports that fit one of its skills, and active gems */
 export const gemCandidates = (group: number) => studio<string[]>("gemCandidates", { group });
 export const replaceGem = (group: number, gem: number, gemId: string) => studio("replaceGem", { group, gem, gemId });
@@ -632,6 +646,9 @@ export interface CraftState {
   values?: FixedLine[];
   variants?: string[];
   variant?: number;
+  /** Unique bases (Verisium, patch 0.5): regular, Runeforged or Runemastered */
+  baseVariants?: string[];
+  baseVariant?: number;
   slots: string[];
   slot?: string;
   primarySlot?: string;
@@ -642,8 +659,9 @@ export interface CraftState {
   affixesLocked?: boolean;
   /** Sockets and what is in them (runes, soul cores, talismans) */
   sockets?: { name?: string; mods: string[] }[];
-  /** How many rune sockets the base can have (0: none) */
+  /** How many rune sockets the item can have (0: none): the base's limit, one more when corrupted */
   socketLimit?: number;
+  corrupted?: boolean;
 }
 export interface CraftBases {
   types: { type: string; bases: { name: string; label: string; level: number; implicit?: string }[] }[];
@@ -781,6 +799,8 @@ export interface RuneOption {
 }
 export const craftRunes = () => studio<RuneOption[]>("craftRunes");
 export const craftSetSockets = (count: number) => studio<CraftState>("craftSetSockets", { count });
+/** Corrupts the edited item (Vaal Orb: one socket beyond the base's maximum allowed) or takes it back */
+export const craftSetCorrupted = (on: boolean) => studio<CraftState>("craftSetCorrupted", { on });
 export const craftSetRune = (index: number, name: string | null) => studio<CraftState>("craftSetRune", { index, name: name ?? "" });
 export const craftNew = (base: string, rarity: string, slot?: string, name?: string) => studio<CraftState>("craftNew", { base, rarity, slot, name });
 export const craftFrom = (args: { kind: "unique"; key: string; slot?: string } | { kind: "item"; id: number; slot?: string } | { kind: "raw"; raw: string; slot?: string }) =>
@@ -792,6 +812,7 @@ export const craftSet = (
     rarity: string;
     quality: number;
     variant: number;
+    baseVariant: number;
     affix: { kind: "prefix" | "suffix"; index: number; modId?: string; range?: number };
     line: { section: string; index: number; range: number };
     lineValues: { section: string; index: number; values: number[] };
