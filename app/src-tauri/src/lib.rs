@@ -46,6 +46,85 @@ async fn blocking<R: Send + 'static>(f: impl FnOnce() -> Result<R, String> + Sen
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
+#[derive(serde::Serialize)]
+struct GameBuildFile {
+    name: String,
+    text: String,
+}
+
+/// Reads a build from the game's build planner: one .build file, or every .build file of a zip (a guide in stages).
+#[tauri::command]
+async fn read_game_build(path: String) -> Result<Vec<GameBuildFile>, String> {
+    blocking(move || {
+        use std::io::Read;
+        const MAX: u64 = 4 * 1024 * 1024;
+        let lower = path.to_lowercase();
+        let stem = |p: &str| std::path::Path::new(p).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        if lower.ends_with(".build") {
+            let meta = std::fs::metadata(&path).map_err(|e| format!("Cannot read the file: {e}"))?;
+            if meta.len() > MAX {
+                return Err("This file is too big for a build".into());
+            }
+            let text = std::fs::read_to_string(&path).map_err(|e| format!("Cannot read the file: {e}"))?;
+            return Ok(vec![GameBuildFile { name: stem(&path), text }]);
+        }
+        if !lower.ends_with(".zip") {
+            return Err("Choose a .build file or a .zip of .build files".into());
+        }
+        let file = std::fs::File::open(&path).map_err(|e| format!("Cannot read the file: {e}"))?;
+        let mut zip = zip::ZipArchive::new(file).map_err(|e| format!("Not a readable zip: {e}"))?;
+        let mut out = Vec::new();
+        for i in 0..zip.len() {
+            let mut f = zip.by_index(i).map_err(|e| e.to_string())?;
+            let Ok(name) = f.name().map(|n| n.to_string()) else { continue };
+            if f.is_dir() || !name.to_lowercase().ends_with(".build") {
+                continue;
+            }
+            if f.size() > MAX || out.len() >= 40 {
+                continue;
+            }
+            let mut text = String::new();
+            f.read_to_string(&mut text).map_err(|e| format!("{name}: {e}"))?;
+            out.push(GameBuildFile { name: stem(&name), text });
+        }
+        if out.is_empty() {
+            return Err("This zip holds no .build file".into());
+        }
+        Ok(out)
+    })
+    .await
+}
+
+/// Writes build planner files: one .build as is, or several in a zip (one per loadout).
+#[tauri::command]
+async fn write_game_build(path: String, files: Vec<(String, String)>) -> Result<(), String> {
+    blocking(move || {
+        use std::io::Write;
+        let clean = |s: &str| s.chars().map(|c| if "\\/:*?\"<>|".contains(c) { '_' } else { c }).collect::<String>();
+        if path.to_lowercase().ends_with(".build") {
+            let text = files.first().map(|f| f.1.clone()).ok_or("Nothing to write")?;
+            return std::fs::write(&path, text).map_err(|e| format!("Cannot write the file: {e}"));
+        }
+        let file = std::fs::File::create(&path).map_err(|e| format!("Cannot write the file: {e}"))?;
+        let mut zip = zip::ZipWriter::new(file);
+        let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        let mut used = std::collections::HashSet::new();
+        for (name, text) in &files {
+            let mut n = format!("{}.build", clean(name));
+            let mut k = 2;
+            while !used.insert(n.clone()) {
+                n = format!("{} {k}.build", clean(name));
+                k += 1;
+            }
+            zip.start_file(n, opts).map_err(|e| e.to_string())?;
+            zip.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+        }
+        zip.finish().map_err(|e| e.to_string())?;
+        Ok(())
+    })
+    .await
+}
+
 /// Loads a build from a PoB .xml file.
 #[tauri::command]
 async fn load_build_file(engines: State<'_, Engines>, engine_id: Option<usize>, path: String) -> Result<BuildSummary, String> {
@@ -586,6 +665,8 @@ pub fn run() {
             craft_prices,
             craft_leagues,
             load_build_file,
+            read_game_build,
+            write_game_build,
             load_build_code,
             try_item,
             gem_report,

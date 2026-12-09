@@ -90,6 +90,19 @@ export interface LegacySummary {
 }
 export const loadBuildFile = (path: string) => invoke<LegacySummary>("load_build_file", { path });
 export const loadBuildCode = (code: string) => invoke<LegacySummary>("load_build_code", { code });
+/** Files of a build from the game's build planner: one .build, or every .build of a zip */
+export const readGameBuild = (path: string) => invoke<{ name: string; text: string }[]>("read_game_build", { path });
+export interface GameImportReport {
+  stages: { name: string; level: number; passives: number; gems: number; items: number }[];
+  missingNodes: number;
+  missingGems: string[];
+  missingItems: string[];
+}
+export const importGameBuild = (name: string, stages: { name: string; data: unknown }[]) =>
+  studio<GameImportReport>("importGameBuild", { name, stages });
+/** One build planner file per loadout of the open build (tables, written as JSON by writeGameBuild) */
+export const exportGameBuild = () => studio<{ name: string; files: Record<string, unknown>[] }>("exportGameBuild");
+export const writeGameBuild = (path: string, files: [string, string][]) => invoke<void>("write_game_build", { path, files });
 export const loadDemo = () => studio<{ ok: boolean }>("demoBuild");
 export interface NewBuildOptions {
   name?: string;

@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
 import * as api from "./api";
+import { readGameStages } from "./gameBuild";
 import { confirmAction } from "./components/ui";
 
 export type EngineStatus = "loading" | "ready" | "error";
@@ -207,6 +208,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const openFile = useCallback(
     async (p: string, inPlace = false) => {
+      // A build from the game's build planner (.build, or a zip of them: one loadout per stage)
+      if (/.(build|zip)$/i.test(p)) {
+        await guarded("Importing the game build…", () =>
+          intoTab(async () => {
+            const { name, stages } = await readGameStages(p);
+            await api.importGameBuild(name, stages);
+            setClean(null, true);
+            setHistory(await api.historyReset());
+            await refreshOverview();
+          }, inPlace),
+        );
+        return;
+      }
       const open = !inPlace && tabOf(p);
       if (open) {
         if (open.id !== activeRef.current) await switchTabRef.current(open.id);

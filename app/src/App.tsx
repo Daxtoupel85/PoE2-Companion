@@ -1240,11 +1240,11 @@ function Welcome() {
             className="btn ghost small"
             disabled={!ready}
             onClick={async () => {
-              const p = await openDialog({ multiple: false, filters: [{ name: "Path of Building build", extensions: ["xml"] }] });
+              const p = await openDialog({ multiple: false, filters: [{ name: "Build (Path of Building .xml, game planner .build or .zip)", extensions: ["xml", "build", "zip"] }] });
               if (typeof p === "string") await openFile(p);
             }}
           >
-            Open an .xml file…
+            Open a file (.xml, .build, .zip)…
           </button>
           <button className="btn ghost small" onClick={() => openTransfer("import")}>
             More ways to import…

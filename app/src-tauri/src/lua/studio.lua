@@ -3374,6 +3374,289 @@ function S.blankBuild(a)
   return { ok = true }
 end
 
+-- A build from the game's build planner (.build files, often one per stage in a zip): a new build with one loadout
+-- per stage (tree, gems, items and config sets of the same name). Passives are read by their string id, the
+-- ascendancy by its internal id (Witch3), gems by their game id; items are the planner's target items (base +
+-- wanted lines). Gem levels follow the stage's level (the highest level its items and gems ask for).
+local GAME_SLOT = {
+  Weapon1 = "Weapon 1", Offhand1 = "Weapon 2", Weapon2 = "Weapon 1 Swap", Offhand2 = "Weapon 2 Swap",
+  Helm1 = "Helmet", BodyArmour1 = "Body Armour", Gloves1 = "Gloves", Boots1 = "Boots", Amulet1 = "Amulet",
+  Belt1 = "Belt", Ring1 = "Ring 1", Ring2 = "Ring 2", Ring3 = "Ring 3",
+}
+function S.importGameBuild(a)
+  local stages = a.stages or {}
+  if #stages == 0 then error("No stage in this file") end
+  newBuild()
+  build.buildName = (type(a.name) == "string" and a.name ~= "") and a.name or "Game build"
+  local tree = build.spec.tree
+  local byString = {}
+  for id, node in pairs(tree.nodes) do
+    if node.iname then byString[node.iname] = id end
+  end
+  local gemByGameId = {}
+  for key, g in pairs(build.data.gems) do
+    gemByGameId[key] = g
+    if g.gameId then gemByGameId[g.gameId] = g end
+  end
+  local uniqueList = (__mainObject__ and __mainObject__.main and __mainObject__.main.uniqueDB or {}).list or {}
+  local itemIds = {}
+  local report = { stages = arr(), missingNodes = 0, missingGems = arr(), missingItems = arr() }
+  local seenGem, seenItem = {}, {}
+  local maxLevel = 1
+
+  local function itemRaw(text)
+    local lines = {}
+    for l in tostring(text or ""):gmatch("[^\r\n]+") do
+      l = l:gsub("^%s*%d+%.%s*", ""):gsub("^%s+", ""):gsub("%s+$", "")
+      if l ~= "" then lines[#lines + 1] = l end
+    end
+    local head = table.remove(lines, 1)
+    if not head then return nil end
+    if not baseOf(head) then
+      -- A unique by its name
+      for key, src in pairs(uniqueList) do
+        if key:sub(1, #head + 2) == head .. ", " then return src.raw end
+      end
+      return nil
+    end
+    local rarity = #lines == 0 and "NORMAL" or #lines <= 2 and "MAGIC" or "RARE"
+    local out = { "Rarity: " .. rarity }
+    if rarity == "RARE" then out[#out + 1] = "Planned " .. head end
+    out[#out + 1] = head
+    for _, l in ipairs(lines) do out[#out + 1] = l end
+    return table.concat(out, "\n"), head
+  end
+
+  for i, st in ipairs(stages) do
+    local name = tostring(st.name or ("Stage " .. i))
+    local d = st.data or {}
+    if i == 1 then
+      -- The new build's own sets become the first stage
+      build.treeTab.specList[1].title = name
+      build.itemsTab.itemSets[build.itemsTab.itemSetOrderList[1]].title = name
+      build.skillsTab.skillSets[build.skillsTab.skillSetOrderList[1]].title = name
+      build.configTab.configSets[build.configTab.configSetOrderList[1]].title = name
+      build:SyncLoadouts()
+    else
+      build:NewLoadout(name)
+    end
+    -- Stage level: the highest level its items and gems start at
+    local level = 1
+    for _, list in ipairs({ d.inventory_slots or {}, d.skills or {} }) do
+      for _, e in ipairs(list) do
+        local lv = type(e.level_interval) == "table" and tonumber(e.level_interval[1]) or nil
+        if lv and lv > level then level = lv end
+      end
+    end
+    if tostring(name):lower():match("endgame") then level = math.max(level, 90) end
+    if level > maxLevel then maxLevel = level end
+    -- Passive tree
+    local spec = build.spec
+    local hashes, seen, missing, sets = {}, {}, 0, {}
+    for _, n in ipairs(d.passives or {}) do
+      local id = n.id and byString[n.id]
+      if id and not seen[id] then
+        seen[id] = true
+        hashes[#hashes + 1] = id
+        -- A passive of one weapon set only (1 or 2)
+        local ws = tonumber(n.weapon_set)
+        if ws == 1 or ws == 2 then sets[id] = ws end
+      elseif not id then missing = missing + 1 end
+    end
+    report.missingNodes = report.missingNodes + missing
+    local asc = type(d.ascendancy) == "string" and d.ascendancy ~= "" and d.ascendancy or nil
+    if asc and not (tree.internalAscendNameMap[asc] or tree.ascendNameMap[asc] or tree.classNameMap[asc]) then asc = nil end
+    if asc then
+      spec:ImportFromNodeList(asc, nil, nil, 0, hashes, sets, {}, {})
+    else
+      spec:ImportFromNodeList(nil, spec.curClassId, spec.curAscendClassId or 0, 0, hashes, sets, {}, {})
+    end
+    -- Gems: active gems at the stage's level (about a level every 5), supports at 1
+    local gemLevel = math.max(1, math.min(20, math.floor(level / 5) + 1))
+    for _, sk in ipairs(d.skills or {}) do
+      local g = sk.id and gemByGameId[sk.id]
+      if g then
+        local text = { g.name .. " " .. gemLevel .. "/0  1" }
+        for _, sup in ipairs(sk.support_skills or {}) do
+          local sg = sup.id and gemByGameId[sup.id]
+          if sg then text[#text + 1] = sg.name .. " 1/0  1"
+          elseif sup.id and not seenGem[sup.id] then seenGem[sup.id] = true; report.missingGems[#report.missingGems + 1] = sup.id end
+        end
+        pcall(function() build.skillsTab:PasteSocketGroup(table.concat(text, "\n")) end)
+      elseif sk.id and not seenGem[sk.id] then
+        seenGem[sk.id] = true
+        report.missingGems[#report.missingGems + 1] = sk.id
+      end
+    end
+    -- Items, the same text reuses the same item in every stage
+    local it = build.itemsTab
+    local placed = 0
+    for _, e in ipairs(d.inventory_slots or {}) do
+      local slotName = GAME_SLOT[e.inventory_id or ""]
+      local x = tonumber(e.slot_x) or 0
+      if e.inventory_id == "Flask1" then slotName = "Flask " .. (x + 1) end
+      if e.inventory_id == "Charm1" then slotName = "Charm " .. (x + 1) end
+      -- A unique may come by its name only
+      local rawItem = itemRaw(e.additional_text or e.unique_name)
+      local slot = slotName and it.slots[slotName]
+      if rawItem and slot then
+        local id = itemIds[rawItem]
+        if not id then
+          local item = new("Item"):Item(rawItem)
+          if item.base then
+            item = fillUnique(item)
+            item:NormaliseQuality()
+            it:AddItem(item, true)
+            id = item.id
+            itemIds[rawItem] = id
+          end
+        end
+        if id and it:IsItemValidForSlot(it.items[id], slotName) then
+          slot:SetSelItemId(id)
+          placed = placed + 1
+        end
+      else
+        local what = tostring(e.additional_text or e.unique_name or ""):match("^[^\r\n]*") or ""
+        if what ~= "" and not seenItem[what] then seenItem[what] = true; report.missingItems[#report.missingItems + 1] = what end
+      end
+    end
+    it:PopulateSlots()
+    report.stages[#report.stages + 1] = { name = name, level = level, passives = #hashes, gems = #(build.skillsTab.socketGroupList or {}), items = placed }
+  end
+  -- Character level of the last stage; the guide's author and link in the notes
+  build.characterLevelAutoMode = false
+  build.characterLevel = math.min(100, maxLevel)
+  pcall(function() build.controls.characterLevel:SetText(tostring(build.characterLevel)) end)
+  local first = stages[1].data or {}
+  local notes = { "Imported from the game's build planner." }
+  if first.author then notes[#notes + 1] = "Author: " .. tostring(first.author) end
+  if first.link then notes[#notes + 1] = "Guide: " .. tostring(first.link) end
+  notes[#notes + 1] = "One loadout per stage: " .. table.concat((function()
+    local n = {}
+    for _, st in ipairs(report.stages) do n[#n + 1] = st.name .. " (level " .. st.level .. ")" end
+    return n
+  end)(), ", ") .. "."
+  local edit = build.notesTab and build.notesTab.controls.edit
+  if edit then edit:SetText(table.concat(notes, "\n")) end
+  -- Main skill: the group that deals the most damage, measured by the engine (else the one with the most supports)
+  local main, best, most = 1, 0, -1
+  for gi, g in ipairs(build.skillsTab.socketGroupList or {}) do
+    -- the guide's own gems only, not skills its items grant
+    if not g.source then
+    local n = #(g.gemList or {})
+    if best == 0 and n >= most then main, most = gi, n end
+    build.mainSocketGroup = gi
+    build.buildFlag = true
+    local ok = pcall(runCallback, "OnFrame")
+    local o = ok and build.calcsTab.mainOutput or {}
+    local dps = (num(o.FullDPS) or 0) > 0 and num(o.FullDPS) or ((num(o.CombinedDPS) or 0) + (type(o.Minion) == "table" and (num(o.Minion.CombinedDPS) or 0) or 0))
+    if dps > best then main, best = gi, dps end
+    end
+  end
+  build.mainSocketGroup = main
+  build:SyncLoadouts()
+  build.buildFlag = true
+  runCallback("OnFrame")
+  return report
+end
+
+-- The other way: one build planner file per loadout (the active one if the build has none), as tables the app
+-- writes as JSON. Items: base and explicit lines (uniques by name), with the level they ask for; gems by game id.
+function S.exportGameBuild()
+  local it = build.itemsTab
+  local invSlot = {}
+  for k, v in pairs(GAME_SLOT) do invSlot[v] = k end
+  -- The author and guide link kept in the notes by the import
+  local edit = build.notesTab and build.notesTab.controls.edit
+  local notes = edit and edit.buf or ""
+  local author = notes:match("Author: ([^\r\n]+)")
+  local link = notes:match("Guide: ([^\r\n]+)")
+  build:SyncLoadouts(true)
+  local names = {}
+  for _, v in ipairs(build.controls.buildLoadouts.list or {}) do
+    if type(v) == "string" and not v:match("^%^7%^7") and v ~= "No Loadouts" and build:GetLoadoutByName(v) then names[#names + 1] = v end
+  end
+  local before = build.controls.buildLoadouts.selIndex and build.controls.buildLoadouts.list[build.controls.buildLoadouts.selIndex]
+  local function one(stageName)
+    local spec = build.spec
+    local cls = spec.tree.classes[spec.curClassId]
+    local asc = cls and cls.classes and cls.classes[spec.curAscendClassId]
+    local passives = arr()
+    for _, node in pairs(spec.allocNodes) do
+      -- The game lists the ascendancy start, not the class start
+      if node.iname and node.type ~= "ClassStart" then
+        local e = { id = node.iname }
+        if node.allocMode and node.allocMode ~= 0 then e.weapon_set = node.allocMode end
+        passives[#passives + 1] = e
+      end
+    end
+    table.sort(passives, function(x, y) return x.id < y.id end)
+    local skills = arr()
+    for _, g in ipairs(build.skillsTab.socketGroupList or {}) do
+      if not g.source then
+        local active, supports = nil, arr()
+        for _, gem in ipairs(g.gemList or {}) do
+          local gd = gem.gemData
+          if gd and gd.gameId then
+            if gd.grantedEffect and gd.grantedEffect.support then supports[#supports + 1] = { id = gd.gameId }
+            elseif not active then active = gd.gameId end
+          end
+        end
+        if active then
+          local e = { id = active }
+          if #supports > 0 then e.support_skills = supports end
+          skills[#skills + 1] = e
+        end
+      end
+    end
+    local inv = arr()
+    for _, slot in ipairs(it.orderedSlots) do
+      local item = slot.selItemId and slot.selItemId ~= 0 and it.items[slot.selItemId]
+      local id, x = invSlot[slot.slotName], 0
+      local f = slot.slotName:match("^Flask (%d)$")
+      local c = slot.slotName:match("^Charm (%d)$")
+      if f then id, x = "Flask1", tonumber(f) - 1 end
+      if c then id, x = "Charm1", tonumber(c) - 1 end
+      if item and id and not slot.nodeId then
+        local e = { inventory_id = id, slot_x = x, slot_y = 0 }
+        local req = item.requirements and tonumber(item.requirements.level) or 1
+        e.level_interval = arr()
+        e.level_interval[1] = math.max(1, req)
+        e.level_interval[2] = 100
+        if item.rarity == "UNIQUE" or item.rarity == "RELIC" then
+          e.unique_name = item.title or item.name
+        else
+          local lines = { item.baseName }
+          local n = 0
+          for _, l in ipairs(item.explicitModLines or {}) do
+            local text = l.line and l.line:gsub("{[^}]*}", "") or ""
+            if text ~= "" then n = n + 1; lines[#lines + 1] = n .. ". " .. text end
+          end
+          e.additional_text = table.concat(lines, "\n")
+        end
+        inv[#inv + 1] = e
+      end
+    end
+    local out = { name = stageName, ascendancy = asc and asc.internalId or nil, passives = passives, skills = skills, inventory_slots = inv }
+    if author then out.author = author end
+    if link then out.link = link end
+    return out
+  end
+  local files = arr()
+  if #names <= 1 then
+    files[1] = one(build.buildName or "Build")
+  else
+    for _, n in ipairs(names) do
+      build:SetActiveLoadout(build:GetLoadoutByName(n))
+      files[#files + 1] = one(n .. " - " .. (build.buildName or "Build"))
+    end
+    if before and build:GetLoadoutByName(before) then build:SetActiveLoadout(build:GetLoadoutByName(before)) end
+    build.buildFlag = true
+    runCallback("OnFrame")
+  end
+  return { name = build.buildName or "Build", files = files }
+end
+
 -- Classes and their ascendancies on the current tree (New build dialog).
 function S.classList()
   local tree = build.spec.tree

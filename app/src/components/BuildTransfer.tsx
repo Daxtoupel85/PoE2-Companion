@@ -130,19 +130,19 @@ function ImportSide({ onDone }: { onDone: () => void }) {
 
       <section className="transfer-card">
         <h4>From a file</h4>
-        <p className="muted small">A build saved by Path of Building, or exported from here (.xml).</p>
+        <p className="muted small">A build saved by Path of Building or exported from here (.xml), or one from the game's build planner (.build, or a .zip of them: one loadout per stage).</p>
         <button
           className="btn"
           disabled={!ready}
           onClick={async () => {
-            const p = await openDialog({ multiple: false, filters: [{ name: "Path of Building build", extensions: ["xml"] }] });
+            const p = await openDialog({ multiple: false, filters: [{ name: "Build (Path of Building .xml, game planner .build or .zip)", extensions: ["xml", "build", "zip"] }] });
             if (typeof p === "string") {
               onDone();
               await store.openFile(p);
             }
           }}
         >
-          Choose an .xml file…
+          Choose a file…
         </button>
         <p className="muted small transfer-foot">
           Builds you save in Path of Building show up by themselves in the build menu (top right) and reload each time you save them there.
@@ -230,6 +230,37 @@ function ExportSide() {
           }}
         >
           Export as .xml…
+        </button>
+      </section>
+
+      <section className="transfer-card">
+        <h4>For the game's build planner</h4>
+        <p className="muted small">A .build file to import in game, one per loadout: several loadouts (a guide in stages) go in a .zip.</p>
+        <button
+          className="btn"
+          disabled={!store.overview || !!store.busy}
+          onClick={async () => {
+            try {
+              const out = await api.exportGameBuild();
+              const many = out.files.length > 1;
+              const ext = many ? "zip" : "build";
+              const p = await saveDialog({
+                defaultPath: `${out.name.replace(/[\\/:*?"<>|]/g, "_")}.${ext}`,
+                filters: [{ name: many ? "Build planner files (.zip)" : "Build planner file", extensions: [ext] }],
+              });
+              if (!p) return;
+              const path = p.toLowerCase().endsWith(`.${ext}`) ? p : `${p}.${ext}`;
+              await api.writeGameBuild(
+                path,
+                out.files.map((f) => [String(f.name ?? out.name), JSON.stringify(f)]),
+              );
+              store.notify(many ? `${out.files.length} stages exported` : "Build exported");
+            } catch (e) {
+              store.setError(String(e));
+            }
+          }}
+        >
+          Export for the game…
         </button>
       </section>
 
