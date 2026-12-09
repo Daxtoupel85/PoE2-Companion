@@ -230,6 +230,15 @@ function ItemEditor({ req, onClose }: { req: EditorRequest; onClose: () => void 
                   <input defaultValue={state.name} onBlur={(e) => live({ name: e.target.value })} />
                 </label>
               )}
+              {state.runeforged !== undefined && (
+                <label
+                  className="check runeforge-check"
+                  title="Verisium: the Runeforged version of this base has less Armour, Evasion and Energy Shield, and Runic Ward. The affixes stay."
+                >
+                  <input type="checkbox" checked={state.runeforged} onChange={(e) => apply(api.craftSetRuneforged(e.target.checked))} />
+                  <span>Runeforged (Runic Ward)</span>
+                </label>
+              )}
               {state.baseVariants && (
                 <label className="field">
                   <span>Base (Verisium)</span>

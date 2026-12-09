@@ -6,7 +6,7 @@
 // outlines getting thicker). When a node gets too small to read, it switches to a
 // plain coloured dot (level of detail).
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { dimmed, sheetFor, sheetListeners, type Sprite } from "./sprites";
+import { dimmed, dimmedReady, sheetFor, sheetListeners, type Sprite } from "./sprites";
 import type { JewelRadius, JewelRing } from "../api";
 
 export interface TreeNodeArt {
@@ -364,7 +364,7 @@ function TreeCanvasImpl({ data, view, onHover: onHoverProp, onClick: onClickProp
       if (!sp || !inView(x, y, Math.max(hw, hh))) return false;
       const s = sheetFor(ver, sp);
       if (!s) return false;
-      if (dim && s.sw > 512) {
+      if (dim && (s.sw > 512 || !dimmedReady(s.sheet))) {
         // Large images (ascendancy backgrounds): darkened through transparency, without an in-memory copy
         const a = ctx.globalAlpha;
         ctx.globalAlpha = a * 0.45;
@@ -483,6 +483,20 @@ function TreeCanvasImpl({ data, view, onHover: onHoverProp, onClick: onClickProp
       }
     }
 
+    // 4c. Node effects (the large glow of keystones and notables), all before the nodes: drawn with each node, a
+    // glow covered the nodes drawn before it. Unlit ones are faint: left out when zoomed out, where they cost the
+    // most and show the least.
+    for (const n of visible) {
+      if (!n.art?.effect || !n.art.effectSize || !unlocked(n.unlock)) continue;
+      const fr = n.art.frameSize ?? nodeSize(n) * 1.4;
+      if (fr * c.s < 2.6 || !inView(n.x, n.y, n.art.effectSize)) continue;
+      const lit = view.alloc.has(n.id) || !!view.granted?.has(n.id) || view.preview.has(n.id);
+      if (!lit && c.s < 0.12) continue;
+      ctx.globalAlpha = lit ? 1 : 0.15;
+      sprite(n.art.effect, n.x, n.y, n.art.effectSize, n.art.effectSize);
+    }
+    ctx.globalAlpha = 1;
+
     // 5. Nodes
     const ringW = Math.max(6, 2 * px);
     const dots = new Map<string, Path2D>();
@@ -512,12 +526,6 @@ function TreeCanvasImpl({ data, view, onHover: onHoverProp, onClick: onClickProp
         continue;
       }
 
-      const lit = alloc || prev;
-      if (n.art?.effect && n.art.effectSize && unlocked(n.unlock)) {
-        ctx.globalAlpha = lit ? 1 : 0.15;
-        sprite(n.art.effect, n.x, n.y, n.art.effectSize, n.art.effectSize);
-        ctx.globalAlpha = 1;
-      }
       // Jewel socket textures come out of the decoder with opaque corners: keep only the round part.
       const round = n.type === "Socket";
       if (round) {

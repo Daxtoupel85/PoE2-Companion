@@ -1,10 +1,10 @@
-// Items tab. First row: what the build wears (equipment doll with sets and weapons I / II, and under it the jewels
-// socketed in the tree: hover = where it sits, click = replace it from a small window) and the build's items (what is
-// worn, in slot order, and what was added to try it, which can be deleted). Below:
-// the catalogue of every unique and base of the game. Clicking a slot picks it: every list then only shows what fits
-// that slot, and clicking an item puts it there. Hover = full tooltip with the engine's comparison. The blocks can
+// Items tab: what the build wears (equipment doll with sets and weapons I / II, and under it the jewels socketed in
+// the tree: hover = where it sits, click = replace it from a small window) and the build's items (what is worn, in
+// slot order, and what was added to try it, which can be deleted). Clicking a slot picks it: the right block then shows
+// what fits that slot (the build's items, recommended uniques and bases, with the engine's gain), and clicking an item
+// puts it there. The whole catalogue of uniques and bases is the Database tab. Hover = full tooltip with the engine's comparison. The blocks can
 // still be moved and resized like on the other pages.
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { itemMenu } from "../components/itemActions";
 import { useContextMenu } from "../components/ContextMenu";
 import * as api from "../api";
@@ -15,7 +15,7 @@ import { openItemEditor, setCopyItem, setPasteSlot } from "../components/ItemEdi
 import { ItemArt } from "../components/sprites";
 import { fitsSlot, kindOf, pieceOf, PIECES, RARITY_COLOR, slotName, type Piece } from "../itemTypes";
 import { Board } from "../components/Board";
-import { CatalogBlock, KindFilter, kindsFor, matchWords, PieceFilter, SortSelect, useItemDb, type CatalogSort } from "../components/ItemCatalog";
+import { KindFilter, kindsFor, matchWords, PieceFilter, useItemDb } from "../components/ItemCatalog";
 import { useStore } from "../store";
 import { FOCUS_EVENT, takeFocus } from "../nav";
 import { SlotFocus, canRecraft } from "../components/SlotFocus";
@@ -57,17 +57,13 @@ function BlockFilters({ children, q, setQ, placeholder }: { children: ReactNode;
 export function ItemsPage() {
   const store = useStore();
   const { data, error } = usePageData(api.getItems);
-  const { db, err: dbErr } = useItemDb();
+  const { db } = useItemDb();
   const [slot, setSlot] = useState<string | null>(null);
   /** Tree socket whose jewel is being replaced (the replace window) */
   const [swap, setSwap] = useState<string | null>(null);
   const [q, setQ] = useState<Record<Block, string>>({ build: "", unique: "", base: "" });
   const [piece, setPiece] = useState<Record<Block, Piece | "">>({ build: "", unique: "", base: "" });
   const [kind, setKind] = useState<Record<Block, string>>({ build: "", unique: "", base: "" });
-  const [sort, setSort] = useState<{ unique: CatalogSort; base: CatalogSort }>({ unique: "desc", base: "desc" });
-  const [shown, setShown] = useState<{ unique?: number; base?: number }>({});
-  const countUniques = useCallback((n: number) => setShown((s) => (s.unique === n ? s : { ...s, unique: n })), []);
-  const countBases = useCallback((n: number) => setShown((s) => (s.base === n ? s : { ...s, base: n })), []);
   // Slot asked for from another tab (Dashboard, optimizer): pick it and open it in the editor
   const [wanted, setWanted] = useState(() => takeFocus("items")?.slot ?? null);
   useEffect(() => {
@@ -124,7 +120,6 @@ export function ItemsPage() {
     <BlockFilters q={q[k]} setQ={(v) => setQ({ ...q, [k]: v })} placeholder={placeholder}>
       <PieceFilter value={piece[k]} onChange={(p) => (setPiece({ ...piece, [k]: p }), setKind({ ...kind, [k]: "" }))} slot={slot} onClearSlot={clearSlot} />
       <KindFilter kinds={kindsFor(lists[k], slot, piece[k])} value={kind[k]} onChange={(v) => setKind({ ...kind, [k]: v })} />
-      {k !== "build" && <SortSelect kind={k} value={sort[k]} onChange={(v) => setSort({ ...sort, [k]: v })} />}
     </BlockFilters>
   );
 
@@ -237,10 +232,7 @@ export function ItemsPage() {
 
   const swapSlot = swap ? data.slots.find((s) => s.name === swap) : undefined;
 
-  const firstRow = 720;
-  // "8 / 443" once the filters leave only part of a catalogue
-  const count = (n: number | undefined, all: number) => (n === undefined || n === all ? `${all}` : `${n} / ${all}`);
-  const catalogue = "max(520px, calc(100vh - 220px))";
+  const firstRow = "min(720px, max(560px, calc(100vh - 150px)))";
   return (
     <div className="page-inner items-page">
       {ctx.menu}
@@ -254,7 +246,7 @@ export function ItemsPage() {
         </div>
       </div>
       <Board
-        id="items7"
+        id="items8"
         minCol={600}
         maxCols={2}
         items={[
@@ -310,16 +302,17 @@ export function ItemsPage() {
             id: "list",
             title: picked ? slotName(picked.name) : `Build items (${items.length})`,
             height: firstRow,
-            extra: filters("build", "Filter"),
+            extra: filters("build", picked ? "Search every item for this slot" : "Filter"),
             body: picked ? (
               <SlotFocus
                 slot={picked}
                 db={db}
+                query={q.build}
                 onClose={clearSlot}
                 owned={
                   <ul className="item-list with-art">
                     {items.map((it) => itemRow(it, true))}
-                    {items.length === 0 && <li className="muted small">Nothing of the build fits {slotName(picked.name)}: see the recommendations or the catalogue below.</li>}
+                    {items.length === 0 && <li className="muted small">Nothing of the build fits {slotName(picked.name)}: see the recommendations, or the Database tab for every unique and base.</li>}
                   </ul>
                 }
               />
@@ -345,32 +338,6 @@ export function ItemsPage() {
                   ),
                 )}
               </div>
-            ),
-          },
-          {
-            id: "uniques",
-            title: `Unique items${db ? ` (${count(shown.unique, db.uniques.length)})` : ""}`,
-            height: catalogue,
-            extra: filters("unique", "Name or effect"),
-            body: dbErr ? (
-              <p className="neg">{dbErr}</p>
-            ) : db ? (
-              <CatalogBlock kind="unique" list={db.uniques} slot={slot} q={q.unique} piece={piece.unique} sort={sort.unique} itemKind={kind.unique} onCount={countUniques} />
-            ) : (
-              <p className="muted">Loading…</p>
-            ),
-          },
-          {
-            id: "bases",
-            title: `Game bases${db ? ` (${count(shown.base, db.bases.length)})` : ""}`,
-            height: catalogue,
-            extra: filters("base", "Base or implicit"),
-            body: dbErr ? (
-              <p className="neg">{dbErr}</p>
-            ) : db ? (
-              <CatalogBlock kind="base" list={db.bases} slot={slot} q={q.base} piece={piece.base} sort={sort.base} itemKind={kind.base} onCount={countBases} />
-            ) : (
-              <p className="muted">Loading…</p>
             ),
           },
         ]}

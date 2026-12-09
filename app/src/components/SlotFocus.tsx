@@ -8,7 +8,7 @@ import { useStore } from "../store";
 import { fmt } from "../hooks";
 import { hoverTip, TipLines } from "./hovertip";
 import { ItemArt } from "./sprites";
-import { DbDetail } from "./ItemCatalog";
+import { DbDetail, matchWords } from "./ItemCatalog";
 import { openItemEditor } from "./ItemEditor";
 import { sendRecraft, sendToCraft } from "../craft/handoff";
 import { Modal } from "./ui";
@@ -61,8 +61,12 @@ export function offHandNote(r?: OffHandRule): string | null {
 
 const CHUNK = 5;
 const MAX_UNIQUES = 16;
+/** A search in the slot: every unique and base of the game that fits it, the first ones measured by the engine */
+const MAX_FOUND_UNIQUES = 30;
+const MAX_FOUND_BASES = 12;
 
-export function SlotFocus({ slot, db, owned, onClose }: { slot: api.ItemSlot; db: Db | null; owned: ReactNode; onClose: () => void }) {
+export function SlotFocus({ slot, db, owned, onClose, query = "" }: { slot: api.ItemSlot; db: Db | null; owned: ReactNode; onClose: () => void; query?: string }) {
+  const searching = query.trim().length > 0;
   const store = useStore();
   const item = slot.item;
   const [tip, setTip] = useState<api.TooltipLine[] | null>(null);
@@ -79,9 +83,9 @@ export function SlotFocus({ slot, db, owned, onClose }: { slot: api.ItemSlot; db
   return (
     <div className="slot-focus">
       <section className="slot-col" aria-label="Recommended items">
-        <h4>Recommended</h4>
+        <h4>{searching ? `Every item for this slot matching “${query.trim()}”` : "Recommended"}</h4>
         {/^Weapon 2/.test(slot.name) && offHandNote(offHandRule(slot.name)) && <p className="muted small">{offHandNote(offHandRule(slot.name))}</p>}
-        <Recommended slot={slot} db={db} />
+        <Recommended slot={slot} db={db} query={query} />
       </section>
       <section className="slot-col" aria-label="Item in this slot">
         <div className="slot-current">
@@ -124,7 +128,15 @@ export function SlotFocus({ slot, db, owned, onClose }: { slot: api.ItemSlot; db
 
 /** Uniques close to the slot's item (shared stat lines, keywords, same type) with the engine's DPS / life / eHP in
  * that slot, plus better bases of the same type. */
-export function Recommended({ slot, db, onPicked }: { slot: api.ItemSlot; db: Db | null; onPicked?: () => void }) {
+export function Recommended({ slot, db, onPicked, query = "" }: { slot: api.ItemSlot; db: Db | null; onPicked?: () => void; query?: string }) {
+  // Typed words, taken once the typing pauses: each search has the engine measure its items
+  const [typed, setTyped] = useState(query);
+  useEffect(() => {
+    const t = window.setTimeout(() => setTyped(query), 250);
+    return () => window.clearTimeout(t);
+  }, [query]);
+  const qWords = useMemo(() => typed.toLowerCase().split(/\s+/).filter(Boolean), [typed]);
+  const searching = qWords.length > 0;
   const store = useStore();
   const level = store.overview?.level ?? 100;
   const item = slot.item;
@@ -156,6 +168,15 @@ export function Recommended({ slot, db, onPicked }: { slot: api.ItemSlot; db: Db
 
   const candidates = useMemo<Candidate[]>(() => {
     if (!db || !mods) return [];
+    if (searching) {
+      // The whole database: every unique of this slot whose name, base or effects hold the words
+      const shapes = new Set(mods.map(shape));
+      return db.uniques
+        .filter((e) => fitsSlot(e.type, slot.name) && e.name !== item?.name && matchWords(qWords, `${e.name} ${e.base ?? ""} ${e.type}`, e.mods).ok)
+        .sort((a, b) => b.level - a.level || a.name.localeCompare(b.name))
+        .slice(0, MAX_FOUND_UNIQUES)
+        .map((e) => ({ e, shared: e.mods.filter((m) => shapes.has(shape(m))).length, sameKind: curKind !== null && kindOf(e) === curKind }));
+    }
     const shapes = new Set(mods.map(shape));
     const words = keywordsOf(mods);
     const scored = db.uniques
@@ -168,7 +189,7 @@ export function Recommended({ slot, db, onPicked }: { slot: api.ItemSlot; db: Db
       })
       .sort((a, b) => b.score - a.score || b.e.level - a.e.level);
     return scored.slice(0, MAX_UNIQUES).map(({ e, shared, sameKind }) => ({ e, shared, sameKind }));
-  }, [db, mods, slot.name, item?.name, curKind]);
+  }, [db, mods, slot.name, item?.name, curKind, searching, qWords]);
 
   // The engine measures them a few at a time, so the rest of the app stays responsive
   useEffect(() => {
@@ -208,6 +229,11 @@ export function Recommended({ slot, db, onPicked }: { slot: api.ItemSlot; db: Db
   const jewelSlot = /^Jewel/.test(slot.name);
   const bases = useMemo(() => {
     if (!db) return [];
+    if (searching)
+      return db.bases
+        .filter((b) => fitsSlot(b.type, slot.name) && matchWords(qWords, `${b.name} ${b.type}`, b.mods).ok)
+        .sort((a, b) => b.level - a.level || a.name.localeCompare(b.name))
+        .slice(0, MAX_FOUND_BASES);
     // A jewel socket: every jewel base (few of them), to craft a new one
     if (jewelSlot) return db.bases.filter((b) => fitsSlot(b.type, slot.name)).sort((a, b) => b.level - a.level || a.name.localeCompare(b.name));
     if (!curKind) return [];
@@ -216,7 +242,7 @@ export function Recommended({ slot, db, onPicked }: { slot: api.ItemSlot; db: Db
       .filter((b) => fitsSlot(b.type, slot.name) && kindOf(b) === curKind && b.key !== item?.baseName && (isUnique || !curBase || b.level > curBase.level))
       .sort((a, b) => b.level - a.level)
       .slice(0, isUnique ? 3 : 4);
-  }, [db, curKind, curBase, item, slot.name, jewelSlot]);
+  }, [db, curKind, curBase, item, slot.name, jewelSlot, searching, qWords]);
 
   if (err) return <p className="neg small">{err}</p>;
   if (!db || !mods) return <p className="muted small">Looking for similar items…</p>;
@@ -234,7 +260,10 @@ export function Recommended({ slot, db, onPicked }: { slot: api.ItemSlot; db: Db
 
   return (
     <>
-      {rows.length === 0 && <p className="muted small">No unique fits this slot.</p>}
+      {rows.length === 0 && (
+        <p className="muted small">{searching ? (bases.length ? "No unique of this slot matches." : "No unique or base of this slot matches.") : "No unique fits this slot."}</p>
+      )}
+      {searching && rows.length >= MAX_FOUND_UNIQUES && <p className="muted small">The first {MAX_FOUND_UNIQUES} uniques: add words to narrow the search.</p>}
       <ul className="reco-list">
         {rows.map((c) => (
           <li key={c.e.key} onClick={() => setSel(c.e)} {...hoverTip(`db:unique:${c.e.key}:${slot.name}`, () => api.dbTooltip("unique", c.e.key), art(c.e, "UNIQUE"))}>
@@ -254,7 +283,7 @@ export function Recommended({ slot, db, onPicked }: { slot: api.ItemSlot; db: Db
       {pending > 0 && <p className="muted small">The engine measures {pending} more…</p>}
       {bases.length > 0 && (
         <>
-          <h5 className="reco-sub">{jewelSlot ? "Bases to craft a new jewel" : item?.rarity === "UNIQUE" || item?.rarity === "RELIC" ? "Best bases to craft a rare" : curBase ? `Better bases than ${curBase.name}` : "Highest bases of this type"}</h5>
+          <h5 className="reco-sub">{searching ? "Bases" : jewelSlot ? "Bases to craft a new jewel" : item?.rarity === "UNIQUE" || item?.rarity === "RELIC" ? "Best bases to craft a rare" : curBase ? `Better bases than ${curBase.name}` : "Highest bases of this type"}</h5>
           <ul className="reco-list">
             {bases.map((b) => (
               <li

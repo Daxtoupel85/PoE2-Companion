@@ -20,6 +20,7 @@ export interface Sheet {
   ready: boolean;
   /** Darkened version, created on demand. */
   dim?: HTMLCanvasElement;
+  dimQueued?: boolean;
 }
 const sheets = new Map<string, Sheet>();
 export const sheetListeners = new Set<() => void>();
@@ -43,9 +44,13 @@ export function sheetFor(root: string, sp: Sprite): { sheet: Sheet; sx: number; 
   if (!sheet) {
     const img = new Image();
     const s: Sheet = { img, ready: false };
+    // Decoded off the main thread before its first use: a large sheet drawn undecoded stalls the frame
     img.onload = () => {
-      s.ready = true;
-      sheetListeners.forEach((f) => f());
+      const done = () => {
+        s.ready = true;
+        sheetListeners.forEach((f) => f());
+      };
+      img.decode().then(done, done);
     };
     img.src = url;
     sheets.set(url, s);
@@ -60,6 +65,26 @@ export function sheetFor(root: string, sp: Sprite): { sheet: Sheet; sx: number; 
   // Single layer, possibly downscaled by the app: scale the rectangle to the image.
   const k = w > 0 ? sheet.img.naturalWidth / w : 1;
   return { sheet, sx: (r ? r[0] : 0) * k, sy: (r ? r[1] : 0) * k, sw: (r ? r[2] : w) * k || sheet.img.naturalWidth, sh: (r ? r[3] : h) * k || sheet.img.naturalHeight };
+}
+
+const idle = (f: () => void) => {
+  const ric = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+  if (ric) ric(f, { timeout: 300 });
+  else setTimeout(f, 30);
+};
+
+/** Darkened copy of a sheet. Made when the app is idle (not in the middle of a frame): until then the sheet itself
+ * is returned, and `dimmedReady` says so (the caller darkens it with transparency meanwhile). */
+export function dimmedReady(sheet: Sheet) {
+  if (sheet.dim) return true;
+  if (!sheet.dimQueued) {
+    sheet.dimQueued = true;
+    idle(() => {
+      dimmed(sheet);
+      sheetListeners.forEach((f) => f());
+    });
+  }
+  return false;
 }
 
 export function dimmed(sheet: Sheet): HTMLCanvasElement {

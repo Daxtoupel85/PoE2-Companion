@@ -566,6 +566,8 @@ export interface DbEntry {
   mods: string[];
   variants?: number;
   stats?: Record<string, number>;
+  /** A base with a Runeforged twin (Verisium): the item editor and the simulator offer it as a yes / no choice */
+  runeforged?: boolean;
 }
 export type DbKind = "unique" | "base";
 // The item database never changes while the app runs: keep it once it is fully loaded.
@@ -649,6 +651,8 @@ export interface CraftState {
   /** Unique bases (Verisium, patch 0.5): regular, Runeforged or Runemastered */
   baseVariants?: string[];
   baseVariant?: number;
+  /** Regular (false) or Runeforged (true) base; absent when the base has no Runeforged version */
+  runeforged?: boolean;
   slots: string[];
   slot?: string;
   primarySlot?: string;
@@ -664,7 +668,8 @@ export interface CraftState {
   corrupted?: boolean;
 }
 export interface CraftBases {
-  types: { type: string; bases: { name: string; label: string; level: number; implicit?: string }[] }[];
+  /** `runeforged`: the base has a Runeforged twin (Verisium), offered as a yes / no choice instead of a second base */
+  types: { type: string; bases: { name: string; label: string; level: number; implicit?: string; runeforged?: boolean }[] }[];
 }
 export const craftBases = once(() => studio<CraftBases>("craftBases"));
 
@@ -799,6 +804,8 @@ export interface RuneOption {
 }
 export const craftRunes = () => studio<RuneOption[]>("craftRunes");
 export const craftSetSockets = (count: number) => studio<CraftState>("craftSetSockets", { count });
+/** Switches the edited item to its Runeforged base or back (Runic Ward; less Armour, Evasion and Energy Shield) */
+export const craftSetRuneforged = (on: boolean) => studio<CraftState>("craftSetRuneforged", { on });
 /** Corrupts the edited item (Vaal Orb: one socket beyond the base's maximum allowed) or takes it back */
 export const craftSetCorrupted = (on: boolean) => studio<CraftState>("craftSetCorrupted", { on });
 export const craftSetRune = (index: number, name: string | null) => studio<CraftState>("craftSetRune", { index, name: name ?? "" });

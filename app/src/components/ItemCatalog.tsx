@@ -112,6 +112,8 @@ export function CatalogBlock({
   sort = "desc",
   itemKind = "",
   onCount,
+  onPick,
+  selectedKey,
 }: {
   kind: api.DbKind;
   list: api.DbEntry[];
@@ -123,6 +125,9 @@ export function CatalogBlock({
   itemKind?: string;
   /** Number of entries left by the filters */
   onCount?: (n: number) => void;
+  /** Picking shows the entry outside the list (Database tab) instead of a window */
+  onPick?: (e: api.DbEntry) => void;
+  selectedKey?: string;
 }) {
   const store = useStore();
   const [sel, setSel] = useState<api.DbEntry | null>(null);
@@ -148,7 +153,7 @@ export function CatalogBlock({
       if (r) store.notify(r.slot ? `${e.name} equipped (${slotName(r.slot)})` : `${e.name} added to the build`);
     };
     return [
-      { label: "Details…", onClick: () => setSel(e) },
+      { label: "Details…", onClick: () => (onPick ? onPick(e) : setSel(e)) },
       { label: slot ? `Equip in ${slotName(slot)}` : "Add and equip", onClick: () => void add(true) },
       { label: "Add without equipping", onClick: () => void add(false) },
       {
@@ -173,8 +178,8 @@ export function CatalogBlock({
         {results.slice(0, MAX_ROWS).map(({ e, hits }) => (
           <li
             key={e.key}
-            className={sel?.key === e.key ? "selected" : ""}
-            onClick={() => setSel(e)}
+            className={(selectedKey ?? sel?.key) === e.key ? "selected" : ""}
+            onClick={() => (onPick ? onPick(e) : setSel(e))}
             onContextMenu={(ev) => ctx.open(ev, dbMenu(e))} {...hoverTip(`db:${kind}:${e.key}:${slot ?? ""}`, () => api.dbTooltip(kind, e.key), art(e))}>
             <div className="db-row-head">
               <span className="thumb-box">{art(e)}</span>

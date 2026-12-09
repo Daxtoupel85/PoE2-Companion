@@ -90,9 +90,19 @@ export function SkillCards({
     return out;
   };
   const dpsOf = (i: number) => dps?.find((d) => d.index === i)?.dps;
+  const totalDps = groups.reduce((a, g) => a + (g.enabled ? (dpsOf(g.index) ?? 0) : 0), 0);
+  const rowsWithDps = groups.filter((g) => g.enabled && (dpsOf(g.index) ?? 0) > 0).length;
+  const ordered = onSlot
+    ? [...groups].sort((a, b) => {
+        const ca = CATEGORY_ORDER.indexOf(category(a, activeOf(a), dpsOf(a.index)));
+        const cb = CATEGORY_ORDER.indexOf(category(b, activeOf(b), dpsOf(b.index)));
+        return ca - cb || (b.index === mainGroup ? 1 : 0) - (a.index === mainGroup ? 1 : 0) || (dpsOf(b.index) ?? 0) - (dpsOf(a.index) ?? 0) || a.index - b.index;
+      })
+    : groups;
+  const shownCats: Category[] = [];
   return (
     <div className={onSlot ? "skill-rows" : "skill-cards"}>
-      {groups.map((g) => {
+      {ordered.map((g) => {
         const active = g.gems.find((x) => !x.support) ?? g.gems[0];
         const supports = g.gems.filter((x) => x !== active);
         const isMain = mainGroup === g.index;
@@ -160,6 +170,7 @@ export function SkillCards({
                 })}
               </ul>
             )}
+            {!onSlot && (
             <div className="skill-foot">
               {g.source && <span className="tag">item / tree</span>}
               {d !== undefined && d > 0 ? <span className="small num skill-dps">{fmt(d)} DPS</span> : null}
@@ -178,13 +189,15 @@ export function SkillCards({
                 </button>
               )}
             </div>
+            )}
           </div>
         );
         if (!onSlot) return card;
         const taken = supports.map((x) => x.name);
         const canSupport = !!active && !active.support;
-        return (
-          <div key={g.index} className={`skill-row ${g.enabled ? "" : "disabled"}`}>
+        const share = d !== undefined && d > 0 && totalDps > 0 ? d / totalDps : 0;
+        const row = (
+          <div key={g.index} className={`skill-row ${g.enabled ? "" : "disabled"} ${isMain ? "main" : ""}`}>
             {card}
             <div className="support-slots">
               {supports.map((s) => {
@@ -238,8 +251,38 @@ export function SkillCards({
                   </button>
                 ))}
             </div>
+            <div className="skill-side">
+              {d !== undefined && d > 0 ? (
+                <>
+                  <span className="skill-side-dps num">{fmt(d)}</span>
+                  <span className="skill-side-sub">DPS{share >= 0.005 && rowsWithDps > 1 ? ` · ${Math.round(share * 100)}% of all` : ""}</span>
+                </>
+              ) : (
+                <span className="skill-side-sub">{g.source ? "item / tree" : category(g, active, d) === "buff" ? "aura / buff" : "no damage"}</span>
+              )}
+              {active && !active.support && (g.fullDPS || (d ?? 0) > 0) && (
+                <button
+                  className={`fulldps-toggle ${g.fullDPS ? "on" : ""}`}
+                  aria-pressed={g.fullDPS}
+                  title={g.fullDPS ? "Counted in Full DPS (fDPS): click to remove" : "Add this group to Full DPS (fDPS)"}
+                  onClick={() => void store.mutate("Updating Full DPS…", () => api.setGroup(g.index, { fullDPS: !g.fullDPS }))}
+                >
+                  {g.fullDPS ? "fDPS" : "+ fDPS"}
+                </button>
+              )}
+            </div>
           </div>
         );
+        const cat = category(g, active, d);
+        const prev = shownCats.at(-1);
+        if (prev === cat) return row;
+        shownCats.push(cat);
+        return [
+          <h3 key={`h-${cat}`} className="skill-section">
+            {CATEGORY_LABEL[cat]}
+          </h3>,
+          row,
+        ];
       })}
       {ctx.menu}
       {onAdd && (
@@ -250,6 +293,19 @@ export function SkillCards({
       )}
     </div>
   );
+}
+
+type Category = "damage" | "buff" | "other" | "off";
+const CATEGORY_ORDER: Category[] = ["damage", "buff", "other", "off"];
+const CATEGORY_LABEL: Record<Category, string> = { damage: "Damage", buff: "Auras and buffs", other: "Other skills", off: "Disabled" };
+const activeOf = (g: api.SkillGroup) => g.gems.find((x) => !x.support) ?? g.gems[0];
+/** Where a group goes on the Skills page: disabled, dealing damage (the engine's DPS), a persistent buff, or other */
+function category(g: api.SkillGroup, active: api.Gem | undefined, dps: number | undefined): Category {
+  if (!g.enabled) return "off";
+  if ((dps ?? 0) > 0) return "damage";
+  const t = `${active?.tags ?? ""},${active?.gemType ?? ""}`;
+  if (/Persistent|Aura|Buff|Herald|Banner|Reservation/i.test(t)) return "buff";
+  return "other";
 }
 
 /** Weapon sets the group is used in: "I" and "II", as PoB's Set 1 / Set 2 boxes. */

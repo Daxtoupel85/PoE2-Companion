@@ -19,6 +19,7 @@ import { ConfigPage } from "./pages/ConfigPage";
 import { NotesPage } from "./pages/NotesPage";
 import { ItemsPage } from "./pages/ItemsPage";
 import { SkillsPage } from "./pages/SkillsPage";
+import { DatabasePage } from "./pages/DatabasePage";
 import { SettingsButton, UpdateBanner } from "./components/SettingsMenu";
 import { QuitGuard } from "./components/QuitGuard";
 import { Footer } from "./components/Credits";
@@ -92,6 +93,7 @@ const PAGES: { id: string; label: string; Comp: ComponentType }[] = [
   { id: "tree", label: "Tree", Comp: TreePage },
   { id: "skills", label: "Skills", Comp: SkillsPage },
   { id: "items", label: "Items", Comp: ItemsPage },
+  { id: "database", label: "Database", Comp: DatabasePage },
   { id: "calcs", label: "Calcs", Comp: CalcsPage },
   { id: "config", label: "Config", Comp: ConfigPage },
   { id: "notes", label: "Notes", Comp: NotesPage },
@@ -100,6 +102,92 @@ const PAGES: { id: string; label: string; Comp: ComponentType }[] = [
   // Tools still being finished (Craft, Dummy, Droptimizer): always the last tab
   { id: "beta", label: "Beta Features", Comp: BetaPage },
 ];
+
+/** Line icon of each page, on its tab (24-unit grid, drawn with the tab's text colour). */
+const TAB_ICONS: Record<string, ReactNode> = {
+  dashboard: (
+    <>
+      <rect x="3.5" y="3.5" width="7" height="8" rx="1.6" />
+      <rect x="13.5" y="3.5" width="7" height="5" rx="1.6" />
+      <rect x="13.5" y="11.5" width="7" height="9" rx="1.6" />
+      <rect x="3.5" y="14.5" width="7" height="6" rx="1.6" />
+    </>
+  ),
+  tree: (
+    <>
+      <circle cx="12" cy="5" r="2.3" />
+      <circle cx="5.5" cy="17" r="2.3" />
+      <circle cx="18.5" cy="17" r="2.3" />
+      <circle cx="12" cy="12.5" r="1.6" />
+      <path d="M12 7.3v3.6M10.7 13.6l-3.6 1.9M13.3 13.6l3.6 1.9" />
+    </>
+  ),
+  skills: (
+    <>
+      <path d="M12 3 19 9l-7 12L5 9z" />
+      <path d="M5 9h14M9.5 9 12 21l2.5-12M9.5 9 12 3l2.5 6" />
+    </>
+  ),
+  items: (
+    <>
+      <path d="M12 3 19.5 6v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z" />
+      <path d="M12 7.5v9M8.5 11h7" />
+    </>
+  ),
+  database: (
+    <>
+      <ellipse cx="12" cy="5.5" rx="7.5" ry="2.8" />
+      <path d="M4.5 5.5v13c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8v-13" />
+      <path d="M4.5 12c0 1.6 3.4 2.8 7.5 2.8s7.5-1.2 7.5-2.8" />
+    </>
+  ),
+  calcs: (
+    <>
+      <rect x="4.5" y="3" width="15" height="18" rx="2.2" />
+      <path d="M8 7h8M8 11.5h1.5M11.3 11.5h1.4M14.5 11.5H16M8 15.5h1.5M11.3 15.5h1.4M14.5 15.5H16" />
+    </>
+  ),
+  config: (
+    <>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2.2" />
+      <circle cx="9" cy="17" r="2.2" />
+    </>
+  ),
+  notes: (
+    <>
+      <path d="M6 3.5h9l3.5 3.5v13.5H6z" />
+      <path d="M15 3.5V7h3.5M9 11h6.5M9 14.5h6.5M9 18h4" />
+    </>
+  ),
+  endgame: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="m15.5 8.5-2 5-5 2 2-5z" />
+    </>
+  ),
+  overlays: (
+    <>
+      <path d="m12 3.5 8.5 4.5-8.5 4.5L3.5 8z" />
+      <path d="m3.5 12 8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5" />
+    </>
+  ),
+  beta: (
+    <>
+      <path d="M9.5 3.5h5M10.5 3.5v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4A1.5 1.5 0 0 0 19 19l-5.5-9.5v-6" />
+      <path d="M7.5 15h9" />
+    </>
+  ),
+};
+function TabIcon({ id }: { id: string }) {
+  const icon = TAB_ICONS[id];
+  if (!icon) return null;
+  return (
+    <svg className="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {icon}
+    </svg>
+  );
+}
 
 const TAB_ORDER_KEY = "tabs:order";
 /** The tabs in the user's order (pages added later go at the end, removed ones drop out). */
@@ -112,7 +200,15 @@ function readTabOrder(): string[] {
   }
   const ids = PAGES.map((p) => p.id);
   const kept = (Array.isArray(saved) ? saved : []).map((id) => (id === "db" ? "items" : id)).filter((id, i, a) => ids.includes(id) && a.indexOf(id) === i);
-  const order = [...kept, ...ids.filter((id) => !kept.includes(id))];
+  // A page added later goes right after the page it follows in the list (Database after Items), else at the end
+  const order = [...kept];
+  for (const id of ids) {
+    if (order.includes(id)) continue;
+    const before = ids[ids.indexOf(id) - 1];
+    const at = before ? order.indexOf(before) : -1;
+    if (at >= 0) order.splice(at + 1, 0, id);
+    else order.push(id);
+  }
   // Beta Features stays at the right end
   return [...order.filter((id) => id !== "beta"), "beta"];
 }
@@ -163,6 +259,8 @@ function TabBar({
   // Tabs that do not fit on the bar go into a "More" menu (the open one always stays on the bar)
   const measureRef = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState<string[]>([]);
+  // Not enough room for every tab with its name: icons only (the open tab keeps its name), before using "More"
+  const [compact, setCompact] = useState(false);
   const [moreOpen, setMoreOpen] = useState<DOMRect | null>(null);
   useLayoutEffect(() => {
     const nav = navRef.current, meas = measureRef.current;
@@ -178,12 +276,21 @@ function TabBar({
       const navPad = (parseFloat(navCs.paddingLeft) || 0) + (parseFloat(navCs.paddingRight) || 0);
       const tabGap = parseFloat(navCs.columnGap) || 0;
       const avail = bar.clientWidth - pad - (brand?.offsetWidth ?? 0) - (right?.offsetWidth ?? 0) - 2 * gap - navPad;
-      const width = new Map<string, number>();
+      const full = new Map<string, number>();
+      const label = new Map<string, number>();
       let moreW = 0;
       for (const el of meas.children as HTMLCollectionOf<HTMLElement>) {
         if (el.dataset.m === "__more") moreW = el.getBoundingClientRect().width;
-        else width.set(el.dataset.m!, el.getBoundingClientRect().width);
+        else {
+          full.set(el.dataset.m!, el.getBoundingClientRect().width);
+          const l = el.querySelector<HTMLElement>(".tab-label");
+          if (l && el.querySelector(".tab-icon")) label.set(el.dataset.m!, l.getBoundingClientRect().width + 8);
+        }
       }
+      const fullTotal = order.reduce((n, id) => n + (full.get(id) ?? 0) + tabGap, 0);
+      const small = fullTotal > avail;
+      setCompact(small);
+      const width = new Map([...full].map(([id, v]) => [id, small && id !== page ? v - (label.get(id) ?? 0) : v]));
       const w = (id: string) => (width.get(id) ?? 0) + tabGap;
       const total = order.reduce((n, id) => n + w(id), 0);
       let next: string[] = [];
@@ -305,7 +412,7 @@ function TabBar({
 
   const byId = new Map(PAGES.map((p) => [p.id, p]));
   return (
-    <nav className={`tabs ${dragId ? "dragging" : ""}`} role="tablist" aria-label="Pages" ref={navRef}>
+    <nav className={`tabs ${dragId ? "dragging" : ""} ${compact ? "compact" : ""}`} role="tablist" aria-label="Pages" ref={navRef}>
       {order.map((id, i) => {
         const p = byId.get(id)!;
         if (hidden.includes(id)) return null;
@@ -315,8 +422,8 @@ function TabBar({
             data-tab={id}
             title={
               id === side
-                ? "Open in the right pane: click to swap the two sides"
-                : `${i < 10 ? `Ctrl+${(i + 1) % 10}. ` : ""}Shift+click: open beside the open tab. Drag to move`
+                ? `${p.label}: open in the right pane, click to swap the two sides`
+                : `${p.label}. ${i < 10 ? `Ctrl+${(i + 1) % 10}. ` : ""}Shift+click: open beside the open tab. Drag to move`
             }
             role="tab"
             aria-selected={id === page}
@@ -363,7 +470,8 @@ function TabBar({
               save(next);
             }}
           >
-            {p.label}
+            <TabIcon id={id} />
+            <span className="tab-label">{p.label}</span>
           </button>
         );
       })}
@@ -401,6 +509,7 @@ function TabBar({
                 setMenu({ id, x: e.clientX, y: e.clientY });
               }}
             >
+              <TabIcon id={id} />
               {byId.get(id)?.label}
               {id === side && <span className="muted small"> (right pane)</span>}
             </button>
@@ -411,7 +520,8 @@ function TabBar({
       <div className="tabs-measure" ref={measureRef} aria-hidden>
         {order.map((id) => (
           <span key={id} className="tab" data-m={id}>
-            {byId.get(id)!.label}
+            <TabIcon id={id} />
+            <span className="tab-label">{byId.get(id)!.label}</span>
           </span>
         ))}
         <span className="tab tab-more" data-m="__more">
@@ -679,6 +789,22 @@ export function App() {
             </span>
           )}
           <EngineBadge />
+          {/* Window tools on the left, the build tools on the right: the bar stays balanced around the tabs */}
+          <div className="topbar-tools">
+            <button className={`icon-btn ${side ? "on" : ""}`} onClick={toggleSplit} title={side ? "Close the split view (Ctrl+Shift+S)" : "Split view: two tabs side by side (Ctrl+Shift+S)"} aria-label="Split view" aria-pressed={!!side}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <rect x="3" y="4" width="18" height="16" rx="2.5" />
+                <path d="M12 4v16" />
+              </svg>
+            </button>
+            <button className="icon-btn" onClick={() => void store.newTab()} disabled={!!store.busy || !store.overview} title="Open another build in this window (Ctrl+T)" aria-label="Open another build in this window">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H10l2 2.5h5.5A2.5 2.5 0 0 1 20 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5V12" />
+                <path d="M12 10.5v6M9 13.5h6" />
+              </svg>
+            </button>
+            {store.overview && <LoadoutPicker />}
+          </div>
         </div>
         <TabBar
           page={side && focus === "right" ? side.id : current.id}
@@ -688,20 +814,7 @@ export function App() {
           onCloseSplit={() => (setSplitTabState(null), setView((v) => ({ ...v, right: null })))}
         />
         <div className="topbar-right">
-          <button className={`icon-btn ${side ? "on" : ""}`} onClick={toggleSplit} title={side ? "Close the split view (Ctrl+Shift+S)" : "Split view: two tabs side by side (Ctrl+Shift+S)"} aria-label="Split view" aria-pressed={!!side}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <rect x="3" y="4" width="18" height="16" rx="2.5" />
-              <path d="M12 4v16" />
-            </svg>
-          </button>
-          <button className="icon-btn" onClick={() => void store.newTab()} disabled={!!store.busy || !store.overview} title="Open another build in this window (Ctrl+T)" aria-label="Open another build in this window">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H10l2 2.5h5.5A2.5 2.5 0 0 1 20 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5V12" />
-              <path d="M12 10.5v6M9 13.5h6" />
-            </svg>
-          </button>
           {store.overview && <HistoryButtons />}
-          {store.overview && <LoadoutPicker />}
           <BuildPicker />
           <SaveMenu />
           <SettingsButton />

@@ -1157,6 +1157,38 @@ local function modTexts(item)
 end
 
 local dbCache
+-- Item bases by display name. PoB keyed `data.itemBases` by name until December 2026; it now keys them by GGG's base
+-- type Id ("Metadata/Items/...") with `data.getItemBase(name)` giving a name's default base. Both are read here.
+local function baseOf(key)
+  if type(key) ~= "string" then return nil end
+  local d = build.data
+  return d.itemBases[key] or (d.getItemBase and d.getItemBase(key)) or nil
+end
+-- Every base once, with its display name: fn(name, base)
+local function eachBase(fn)
+  local seen = {}
+  for key, base in pairs(build.data.itemBases) do
+    local name = base.name or key
+    if not seen[name] then
+      local def = baseOf(name) or base
+      seen[name] = true
+      fn(name, def)
+    end
+  end
+end
+
+-- Runeforged bases (Verisium, patch 0.5): every regular base has a "Runeforged" twin with less Armour, Evasion and
+-- Energy Shield, Runic Ward, and sometimes another implicit. The lists show the regular base only, and the item can be
+-- switched to its twin (a yes / no choice), so the twins do not fill the lists twice.
+local function isRuneforged(name) return type(name) == "string" and name:match("^Runeforged ") ~= nil end
+-- The other base of the pair (regular <-> Runeforged), nil when there is none to pick
+local function runeforgeTwin(name)
+  if type(name) ~= "string" then return nil end
+  local other = isRuneforged(name) and name:sub(12) or ("Runeforged " .. name)
+  local b = baseOf(other)
+  if b and not b.hidden then return other end
+end
+
 -- Full list (filtering and search happen in the interface, which is instant).
 function S.itemDb()
   if dbCache then return dbCache end
@@ -1176,8 +1208,8 @@ function S.itemDb()
   end
   table.sort(uniques, function(a, b) return a.name:gsub("^The ", "") < b.name:gsub("^The ", "") end)
   local bases = arr()
-  for name, base in pairs(build.data.itemBases) do
-    if not base.hidden then
+  eachBase(function(name, base)
+    if not base.hidden and not (isRuneforged(name) and runeforgeTwin(name)) then
       local req = base.req or {}
       local implicits = arr()
       for line in (base.implicit or ""):gmatch("[^\n]+") do implicits[#implicits + 1] = line end
@@ -1197,10 +1229,10 @@ function S.itemDb()
       bases[#bases + 1] = {
         key = name, name = name, type = base.type, subType = base.subType,
         level = req.level or 0, str = req.str or 0, dex = req.dex or 0, int = req.int or 0,
-        mods = implicits, stats = stats,
+        mods = implicits, stats = stats, runeforged = runeforgeTwin(name) and true or nil,
       }
     end
-  end
+  end)
   table.sort(bases, function(a, b) return a.name < b.name end)
   dbCache = { uniques = uniques, bases = bases, loading = (m and m.uniqueDB and m.uniqueDB.loading) and true or nil }
   if dbCache.loading then local c = dbCache; dbCache = nil; return c end
@@ -1214,7 +1246,7 @@ local function dbItem(a)
     if not item then error("Unknown unique: " .. tostring(a.key)) end
     return item
   end
-  local base = build.data.itemBases[a.key]
+  local base = baseOf(a.key)
   if not base then error("Unknown base: " .. tostring(a.key)) end
   local item = new("Item"):Item("Rarity: Normal\n" .. a.key .. "\n" .. a.key)
   item:NormaliseQuality()
@@ -1279,9 +1311,15 @@ function S.craftBases()
   local types = arr()
   for _, t in ipairs(d.itemBaseTypeList) do
     local bases = arr()
+    local seen = {}
     for _, b in ipairs(d.itemBaseLists[t] or {}) do
-      if not b.base.hidden then
-        bases[#bases + 1] = { name = b.name, label = b.label, level = b.base.req and b.base.req.level or 0, implicit = b.base.implicit }
+      -- One entry per name (PoB now lists bases sharing a name apart; the name's default base is used)
+      if not b.base.hidden and not seen[b.name] and not (isRuneforged(b.name) and runeforgeTwin(b.name)) then
+        seen[b.name] = true
+        bases[#bases + 1] = {
+          name = b.name, label = b.label, level = b.base.req and b.base.req.level or 0, implicit = b.base.implicit,
+          runeforged = runeforgeTwin(b.name) and true or nil,
+        }
       end
     end
     if #bases > 0 then types[#types + 1] = { type = t, bases = bases } end
@@ -1393,6 +1431,12 @@ local function socketCap(item)
   return math.min(6, base + (item.corrupted and 1 or 0))
 end
 
+-- Regular (false) or Runeforged (true) base of an item that can switch; nil for uniques and bases without a twin
+local function runeforgeState(item)
+  if item.rarity == "UNIQUE" or item.rarity == "RELIC" or not runeforgeTwin(item.baseName) then return nil end
+  return isRuneforged(item.baseName)
+end
+
 local function craftState(item, slotName)
   local it = build.itemsTab
   if not item then return { empty = true } end
@@ -1447,6 +1491,8 @@ local function craftState(item, slotName)
   if item.baseList and #item.baseList > 1 then baseVariants = copyArr(item.baseList) end
   return {
     baseVariants = baseVariants, baseVariant = baseVariants and (item.selectedBase or 1) or nil,
+    -- Regular or Runeforged base (not for uniques: their Verisium versions are the base variants above)
+    runeforged = runeforgeState(item),
     name = item.title or item.name, baseName = item.baseName, type = item.type, rarity = item.rarity,
     crafted = item.crafted and true or false, quality = item.quality, hasQuality = item.base and item.base.quality ~= nil or false,
     prefixes = item.crafted and affixSlots(item, "prefixes") or arr(),
@@ -1468,7 +1514,7 @@ end
 
 -- Blank item of a base, ready for prefixes and suffixes (PoB's "Craft item").
 local function newCraftItem(baseName, rarityIn, title)
-  local base = build.data.itemBases[baseName]
+  local base = baseOf(baseName)
   if not base then error("Unknown base: " .. tostring(baseName)) end
   local a = { base = baseName, rarity = rarityIn, name = title }
   local item = new("Item"):Item()
@@ -1532,6 +1578,38 @@ function S.craftSetSockets(a)
   craft:UpdateRunes()
   craft:BuildAndParseRaw()
   if craft.crafted then craft:Craft() end
+  return craftState(craft, craftSlot)
+end
+
+-- Switches the edited item between its regular base and its Runeforged twin. The affixes stay; the base's numbers
+-- (Armour, Evasion, Energy Shield, Runic Ward) and its implicits follow the new base. Implicits that are not the base's
+-- (corrupted, pasted) are kept.
+function S.craftSetRuneforged(a)
+  if not craft then error("No item is being edited") end
+  if craft.rarity == "UNIQUE" or craft.rarity == "RELIC" then error("A unique item's Verisium versions are its base variants") end
+  local wanted = a.on and true or false
+  if isRuneforged(craft.baseName) == wanted then return craftState(craft, craftSlot) end
+  local newName = runeforgeTwin(craft.baseName)
+  if not newName then error("This base has no Runeforged version") end
+  local old, nb = craft.baseName, baseOf(newName)
+  local oldImplicit = (craft.base and craft.base.implicit) or ""
+  local lines = {}
+  for _, l in ipairs(craft.implicitModLines or {}) do lines[#lines + 1] = l.line end
+  if table.concat(lines, "\n") == oldImplicit:gsub("\r", "") then
+    craft.implicitModLines = {}
+    local idx = 1
+    for line in (nb.implicit or ""):gmatch("[^\n]+") do
+      local modList, extra = modLib.parseMod(line)
+      table.insert(craft.implicitModLines, { line = line, extra = extra, modList = modList or {}, modTags = nb.implicitModTypes and nb.implicitModTypes[idx] or {} })
+      idx = idx + 1
+    end
+  end
+  if type(craft.name) == "string" then
+    local s, e = craft.name:find(old, 1, true)
+    if s then craft.name = craft.name:sub(1, s - 1) .. newName .. craft.name:sub(e + 1) end
+  end
+  craft.baseName, craft.base = newName, nb
+  rebuild()
   return craftState(craft, craftSlot)
 end
 
@@ -2065,7 +2143,7 @@ function S.craftSimFrom(a)
   item:NormaliseQuality()
   item:BuildAndParseRaw()
   if item.rarity == "UNIQUE" or item.rarity == "RELIC" then error("A unique item cannot be crafted on: only magic and rare items can.") end
-  if not item.baseName or not build.data.itemBases[item.baseName] then error("Path of Building does not know this item's base") end
+  if not item.baseName or not baseOf(item.baseName) then error("Path of Building does not know this item's base") end
   local pool = S.craftPool({ base = item.baseName })
   local byId = {}
   for _, m in ipairs(pool.mods) do byId[m.id] = m end
@@ -2163,7 +2241,7 @@ function S.craftSimFrom(a)
     end
     if listType then break end
   end
-  local b = build.data.itemBases[item.baseName]
+  local b = baseOf(item.baseName)
   -- Bases PoB hides are in no list: the list their type and subtype name
   listType = listType or (b.subType and (b.type .. ": " .. b.subType)) or b.type
   local req = b.req
@@ -3220,11 +3298,13 @@ end
 -- First base (alphabetically) of the requested type, preferring a subtype.
 local function pickBase(itemType, subType)
   local names = {}
-  for name, base in pairs(build.data.itemBases) do
-    if base.type == itemType and (not subType or base.subType == subType) and not name:match("Unset") and not name:match("Quarterstaff") then
+  eachBase(function(name, base)
+    -- Regular bases only: not hidden (unique bases), not Runeforged or Runemastered (Verisium)
+    if base.type == itemType and (not subType or base.subType == subType) and not base.hidden and not name:match("Unset")
+      and not name:match("Quarterstaff") and not name:match("^Runeforged ") and not name:match("^Runemastered ") then
       names[#names + 1] = name
     end
-  end
+  end)
   table.sort(names)
   return names[math.min(#names, 8)]
 end
@@ -3338,8 +3418,9 @@ function S.demoBuild()
     local base = pickBase(def[1], def[2])
     if base then
       local raw = "Rarity: Rare\nDemo " .. i .. "\n" .. base .. "\n--------\n" .. table.concat(def[3], "\n")
+      build.itemsTab.displayItem = nil
       build.itemsTab:CreateDisplayItemFromRaw(raw)
-      build.itemsTab:AddDisplayItem()
+      if build.itemsTab.displayItem then build.itemsTab:AddDisplayItem() end
     end
   end
 

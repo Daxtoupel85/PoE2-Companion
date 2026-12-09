@@ -186,16 +186,20 @@ export function CraftPage() {
     };
   }, [bases]);
   const listed = bases?.types.find((t) => t.type === type)?.bases ?? [];
+  // Runeforged (Verisium): the base list shows the regular base, a yes / no box picks its Runeforged twin
+  const plainBase = base.replace(/^Runeforged /, "");
+  const runeforged = plainBase !== base;
+  const canRuneforge = listed.some((b) => b.name === plainBase && b.runeforged);
   // The recrafted item's base, even one Path of Building leaves out of its lists
   const own = source ?? recraft;
   const baseList =
-    own && own.listType === type && !listed.some((b) => b.name === own.base)
+    own && own.listType === type && !listed.some((b) => b.name === own.base.replace(/^Runeforged /, ""))
       ? [...listed, { name: own.base, label: own.base, level: own.baseLevel ?? 0 }]
       : listed;
   useEffect(() => {
     // A recrafted item sets its own type and base
     if (source) return;
-    if (baseList.length && !baseList.some((b) => b.name === base))
+    if (baseList.length && !baseList.some((b) => b.name === base.replace(/^Runeforged /, "")))
       startOver([...baseList].sort((a, b) => b.level - a.level)[0].name);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, bases]);
@@ -203,7 +207,7 @@ export function CraftPage() {
   useEffect(() => {
     if (!handoff || !bases) return;
     const t = bases.types.find((x) =>
-      x.bases.some((b) => b.name === handoff.base),
+      x.bases.some((b) => b.name === handoff.base.replace(/^Runeforged /, "")),
     );
     if (t) setType(t.type);
     setBase(handoff.base);
@@ -264,7 +268,7 @@ export function CraftPage() {
   // The item type follows the recrafted item's base
   useEffect(() => {
     if (!source || !bases) return;
-    const t = source.listType ?? bases.types.find((x) => x.bases.some((b) => b.name === source.base))?.type;
+    const t = source.listType ?? bases.types.find((x) => x.bases.some((b) => b.name === source.base.replace(/^Runeforged /, "")))?.type;
     if (t) setType(t);
   }, [source, bases]);
   // The recrafted item goes in once its base's affixes are known
@@ -563,7 +567,7 @@ export function CraftPage() {
         </label>
         <label className="field wide">
           <span>Base</span>
-          <select value={base} onChange={(e) => pickBase(e.target.value)}>
+          <select value={plainBase} onChange={(e) => pickBase(runeforged && listed.some((b) => b.name === e.target.value && b.runeforged) ? `Runeforged ${e.target.value}` : e.target.value)}>
             {baseList.map((b) => (
               <option key={b.name} value={b.name}>
                 {b.label || b.name}
@@ -572,6 +576,15 @@ export function CraftPage() {
             ))}
           </select>
         </label>
+        {canRuneforge && (
+          <label
+            className="check runeforge-check"
+            title="Verisium: the Runeforged version of this base has less Armour, Evasion and Energy Shield, and Runic Ward. Its affix pool is the engine's for that base."
+          >
+            <input type="checkbox" checked={runeforged} onChange={(e) => pickBase(e.target.checked ? `Runeforged ${plainBase}` : plainBase)} />
+            <span>Runeforged</span>
+          </label>
+        )}
         <label className="field narrow">
           <span>Item level</span>
           <input
