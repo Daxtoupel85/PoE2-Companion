@@ -275,7 +275,9 @@ function TabBar({
       const navCs = getComputedStyle(nav);
       const navPad = (parseFloat(navCs.paddingLeft) || 0) + (parseFloat(navCs.paddingRight) || 0);
       const tabGap = parseFloat(navCs.columnGap) || 0;
-      const avail = bar.clientWidth - pad - (brand?.offsetWidth ?? 0) - (right?.offsetWidth ?? 0) - 2 * gap - navPad;
+      // The tabs sit centred between two columns as wide as the wider side (grid 1fr auto 1fr)
+      const side = Math.max(brand?.offsetWidth ?? 0, right?.offsetWidth ?? 0);
+      const avail = bar.clientWidth - pad - 2 * side - 2 * gap - navPad;
       const full = new Map<string, number>();
       const label = new Map<string, number>();
       let moreW = 0;
@@ -313,7 +315,7 @@ function TabBar({
     calc();
     const ro = new ResizeObserver(calc);
     ro.observe(bar);
-    bar.querySelectorAll(".brand, .topbar-right").forEach((el) => ro.observe(el));
+    bar.querySelectorAll(".brand, .topbar-right, .topbar-tools").forEach((el) => ro.observe(el));
     return () => ro.disconnect();
   }, [order, page]);
   useEffect(() => {
@@ -616,6 +618,15 @@ function readView(): View {
 
 export function App() {
   const store = useStore();
+  // "Equip in my build" in the overlay's item analysis: the item goes into that slot of the open build, undoable
+  const equipRef = useRef(store.mutate);
+  equipRef.current = store.mutate;
+  useEffect(() => {
+    const un = listen<{ raw: string; slot: string }>("studio:equip", (e) => {
+      void equipRef.current("Equip from the overlay", () => api.addItem(e.payload.raw, e.payload.slot));
+    });
+    return () => void un.then((f) => f());
+  }, []);
   const [view, setView] = useState<View>(readView);
   /** Split view with another build: the tab whose build the right pane shows (null: the same build on both sides). */
   const [splitTab, setSplitTabState] = useState<string | null>(null);

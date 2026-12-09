@@ -5,6 +5,10 @@ import type { TooltipLine } from "../api";
 import { useStore } from "../store";
 import { Segs } from "./ui";
 
+/** The engine comparison lines that matter most (total damage, eHP): drawn bold so they stand out */
+const KEY_LINE = /^[+-−]?[d.,]+%?s+(Total DPS|Full DPS|Combined DPS|Effective Hit Pool|Total EHP)/i;
+const isKeyLine = (l: TooltipLine) => KEY_LINE.test((l.segs ?? []).map((s) => s.t).join("").trim());
+
 export function TipLines({ lines, className }: { lines: TooltipLine[]; className?: string }) {
   return (
     <div className={`item-tip ${className ?? ""}`}>
@@ -12,7 +16,7 @@ export function TipLines({ lines, className }: { lines: TooltipLine[]; className
         l.sep ? (
           <hr key={i} />
         ) : (
-          <div key={i} className={`tip-line ${l.center ? "center" : ""} ${l.size && l.size >= 20 ? "title" : ""} ${l.src ? `tip-${l.src}` : ""}`}>
+          <div key={i} className={`tip-line ${l.center ? "center" : ""} ${l.size && l.size >= 20 ? "title" : ""} ${l.src ? `tip-${l.src}` : ""} ${isKeyLine(l) ? "tip-key" : ""}`}>
             <Segs segs={l.segs} />
           </div>
         ),

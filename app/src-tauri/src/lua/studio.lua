@@ -2266,6 +2266,33 @@ local function compareValue(key, o)
   return num(o[key]) or 0
 end
 
+-- Hard limits an item can break, the build with it (o) against the build before (b): a resistance falling under its
+-- cap (chaos only when it was capped), an attribute short of a requirement, Spirit reservations over the Spirit.
+-- "short" is how much is missing. The same check with the slot emptied says what a replacement has to bring.
+local RESISTS = { "Fire", "Cold", "Lightning", "Chaos" }
+local ATTRS = { { "Str", "Strength" }, { "Dex", "Dexterity" }, { "Int", "Intelligence" } }
+local function warningsOf(o, b)
+  local out = arr()
+  for _, e in ipairs(RESISTS) do
+    local m, mb = num(o["Missing" .. e .. "Resist"]) or 0, num(b["Missing" .. e .. "Resist"]) or 0
+    if m > mb + 0.5 and (e ~= "Chaos" or mb < 0.5) then
+      out[#out + 1] = { kind = "resist", stat = e .. " resistance", short = math.ceil(m - mb - 0.5), value = num(o[e .. "Resist"]) or 0 }
+    end
+  end
+  for _, at in ipairs(ATTRS) do
+    local need, have = num(o["Req" .. at[1]]) or 0, num(o[at[1]]) or 0
+    local needB, haveB = num(b["Req" .. at[1]]) or 0, num(b[at[1]]) or 0
+    if need > have and needB <= haveB then
+      out[#out + 1] = { kind = "attribute", stat = at[2], short = need - have, value = have }
+    end
+  end
+  local sp, spb = num(o.SpiritUnreserved), num(b.SpiritUnreserved)
+  if sp and sp < 0 and not (spb and spb < 0) then
+    out[#out + 1] = { kind = "spirit", stat = "Spirit", short = -sp, value = num(o.Spirit) or 0 }
+  end
+  return out
+end
+
 function S.itemCompare(a)
   local item = new("Item"):Item(a.raw or "")
   if not item.base then error("Item not recognised by Path of Building.") end
@@ -2285,7 +2312,7 @@ function S.itemCompare(a)
         local b, n = compareValue(k[1], before), compareValue(k[1], after)
         if math.abs(n - b) > 1e-6 then stats[#stats + 1] = { key = k[1], label = k[2], before = b, after = n } end
       end
-      slots[#slots + 1] = { slot = slot.slotName, current = cur and (cur.title or cur.name) or nil, stats = stats }
+      slots[#slots + 1] = { slot = slot.slotName, current = cur and (cur.title or cur.name) or nil, stats = stats, warnings = warningsOf(after, before) }
     end
   end
   return { name = item.title or item.name, baseName = item.baseName, rarity = item.rarity, slots = slots }
@@ -3843,6 +3870,57 @@ function S.bestUpgrades(a)
     return gx > gy
   end)
   return { before = before, full = full, slots = slots }
+end
+
+-- Items tab, a slot picked, "To buy": what a replacement for the worn item must bring (the limits the build breaks
+-- with the slot empty) and every affix that can roll on its base, best tier, middle roll, added to the worn item:
+-- the engine's DPS and eHP change for each. A list to search the in-game trade with.
+function S.slotShopping(a)
+  local it = build.itemsTab
+  local slot = it.slots[a.slot]
+  local item = slot and slot.selItemId and it.items[slot.selItemId]
+  if not item or not item.base then error("No item in this slot") end
+  local calcFunc = build.calcsTab:GetMiscCalculator()
+  local full = false
+  for _, g in ipairs(build.skillsTab.socketGroupList) do
+    if g.includeInFullDPS and g.enabled ~= false then full = true end
+  end
+  local function sample(override)
+    local o = calcFunc(override or {}, full)
+    return adviceDps(o, full) or 0, num(o.TotalEHP) or 0, o
+  end
+  local dps0, ehp0, before = sample()
+  local _, _, empty = sample({ repSlotName = a.slot })
+  local mods = arr()
+  local ok, fresh = pcall(newCraftItem, item.baseName, "RARE", "To buy")
+  if ok and fresh and fresh.affixes then
+    local fams = {}
+    for _, mod in pairs(fresh.affixes) do
+      if (mod.type == "Prefix" or mod.type == "Suffix") and (mod.level or 0) <= 82 and fresh:GetModSpawnWeight(mod) > 0 then
+        local fam = mod.type .. ":" .. (mod.group or table.concat(mod.statOrder or {}, ","))
+        if not fams[fam] or (mod.level or 0) > (fams[fam].level or 0) then fams[fam] = mod end
+      end
+    end
+    local worn = item:BuildRaw()
+    for _, mod in pairs(fams) do
+      local lines = linesOf(mod, #mod)
+      if #lines > 0 and readable(lines) then
+        local copy = new("Item"):Item(worn .. "\n" .. table.concat(lines, "\n"))
+        copy:BuildAndParseRaw()
+        local d, e = sample({ repSlotName = a.slot, repItem = copy })
+        local ranged = {}
+        for i = 1, #mod do ranged[i] = mod[i] end
+        mods[#mods + 1] = {
+          mod = table.concat(ranged, " / "), kind = mod.type, level = mod.level or 0,
+          dps = dps0 > 0 and (d - dps0) / dps0 * 100 or 0, ehp = ehp0 > 0 and (e - ehp0) / ehp0 * 100 or 0,
+        }
+      end
+    end
+  end
+  return {
+    slot = a.slot, item = item.title or item.name, base = item.baseName, rarity = item.rarity,
+    keep = warningsOf(empty, before), mods = mods, hasDps = dps0 > 0,
+  }
 end
 
 -- Items tab, a slot picked: the mods of the item it holds (to find similar items), then the engine's numbers with

@@ -452,23 +452,73 @@ const fmtStat = (key: string, v: number) =>
         ? Math.round(v).toLocaleString("en-GB")
         : `${Math.round(v * 10) / 10}`;
 
+type CompareSlot = api.ItemCompare["slots"][number];
+const pctOf = (s: CompareSlot, key: string) => {
+  const t = s.stats.find((x) => x.key === key);
+  if (!t) return 0;
+  return t.before ? ((t.after - t.before) / Math.abs(t.before)) * 100 : t.after > 0 ? 100 : 0;
+};
+/** Better / Worse / Trade-off from the damage and eHP changes; Careful first when the item breaks a limit. */
+function verdictOf(s: CompareSlot) {
+  const dps = s.stats.some((t) => t.key === "fullDps") ? pctOf(s, "fullDps") : pctOf(s, "mainDps");
+  const ehp = pctOf(s, "ehp");
+  const base = { dps, ehp, score: dps + ehp };
+  if (s.warnings?.length) return { ...base, label: "Careful", cls: "warn", score: base.score - 1000 };
+  const up = dps > 0.5 || ehp > 0.5;
+  const down = dps < -0.5 || ehp < -0.5;
+  if (up && !down) return { ...base, label: "Better", cls: "pos" };
+  if (down && !up) return { ...base, label: "Worse", cls: "neg" };
+  if (up && down) return { ...base, label: "Trade-off", cls: "mixed" };
+  return { ...base, label: "About the same", cls: "same" };
+}
+const warnText = (w: api.HardWarning) =>
+  w.kind === "resist"
+    ? `${w.stat} drops by ${w.short}%, to ${Math.round(w.value)}% (under its cap)`
+    : w.kind === "attribute"
+      ? `${Math.ceil(w.short)} ${w.stat} short of a requirement`
+      : `Reservations exceed your Spirit by ${Math.ceil(w.short)}`;
+const signed = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}%`;
+
 function Analysis({ raw }: { raw: string }) {
   const [res, setRes] = useState<api.ItemCompare | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [equipped, setEquipped] = useState<string | null>(null);
   useEffect(() => {
     api.itemCompare(toPlainCopy(raw)).then(setRes, (e) => setErr(/no build|nil value/i.test(String(e)) ? "Open a build in the app first: the item is compared with it." : String(e)));
   }, [raw]);
   if (err) return <p className="ov-error">{err}</p>;
   if (!res) return <p className="ov-muted">The engine compares it with your build…</p>;
   if (!res.slots.length) return <p className="ov-muted">This item does not fit any slot of the open build.</p>;
+  // Best slot first (a ring is tried in both ring slots)
+  const slots = res.slots.map((s) => ({ s, v: verdictOf(s) })).sort((a, b) => b.v.score - a.v.score);
+  const top = slots[0];
+  const equip = (slot: string) => {
+    void emit("studio:equip", { raw: toPlainCopy(raw), slot });
+    setEquipped(slot);
+  };
   return (
     <div className="ov-analysis">
-      {res.slots.map((s) => (
+      <div className={`ov-verdict ${top.v.cls}`}>
+        <strong>{top.v.label}</strong>
+        <span>
+          {slots.length > 1 ? `Best in ${top.s.slot}. ` : ""}
+          {top.s.stats.some((t) => t.key === "fullDps" || t.key === "mainDps") ? `DPS ${signed(top.v.dps)}, ` : ""}eHP {signed(top.v.ehp)}
+        </span>
+      </div>
+      {slots.map(({ s, v }) => (
         <div key={s.slot} className="ov-slot">
           <div className="ov-price-title">
             In {s.slot}
+            <span className={`ov-chip ${v.cls}`}>{v.label}</span>
             <span className="ov-muted">{s.current ? `instead of ${s.current}` : "empty slot"}</span>
           </div>
+          {s.warnings?.length > 0 && (
+            <ul className="ov-warnings">
+              {s.warnings.map((w) => (
+                <li key={w.stat}>{warnText(w)}</li>
+              ))}
+            </ul>
+          )}
           {s.stats.length === 0 ? (
             <p className="ov-muted">No change on the main stats.</p>
           ) : (
@@ -493,6 +543,9 @@ function Analysis({ raw }: { raw: string }) {
               </tbody>
             </table>
           )}
+          <button className="ov-btn ov-equip" disabled={equipped === s.slot} onClick={() => equip(s.slot)} title="Put this item in that slot of the build open in the app (Ctrl+Z there undoes it)">
+            {equipped === s.slot ? "Equipped in your build" : `Equip in ${s.slot}`}
+          </button>
         </div>
       ))}
       <p className="ov-muted ov-small">With this item in place of the one in that slot.</p>

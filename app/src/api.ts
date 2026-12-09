@@ -948,13 +948,34 @@ export interface TradeResult {
 export const tradeSearch = (league: string, query: unknown) => invoke<TradeResult>("trade_search", { league, query });
 
 /** What an item changes on the open build, per slot it fits (engine calculation) */
+/** A limit the build breaks: a resistance under its cap, an attribute short of a requirement, Spirit over-reserved.
+ * short: how much is missing; value: the stat after the change. */
+export interface HardWarning {
+  kind: "resist" | "attribute" | "spirit";
+  stat: string;
+  short: number;
+  value: number;
+}
 export interface ItemCompare {
   name: string;
   baseName: string;
   rarity: string;
-  slots: { slot: string; current?: string; stats: { key: string; label: string; before: number; after: number }[] }[];
+  slots: { slot: string; current?: string; stats: { key: string; label: string; before: number; after: number }[]; warnings: HardWarning[] }[];
 }
 export const itemCompare = (raw: string) => studio<ItemCompare>("itemCompare", { raw });
+
+/** Items tab, "To buy": what a replacement for the worn item must keep (the limits broken with the slot empty) and
+ * every affix of its base (best tier, middle roll) with the engine's DPS and eHP change, in %. */
+export interface SlotShopping {
+  slot: string;
+  item: string;
+  base: string;
+  rarity: string;
+  keep: HardWarning[];
+  mods: { mod: string; kind: string; level: number; dps: number; ehp: number }[];
+  hasDps: boolean;
+}
+export const slotShopping = (slot: string) => studio<SlotShopping>("slotShopping", { slot });
 
 // ---------- App updates (src-tauri/src/appupdate.rs) ----------
 export interface AppUpdateInfo {

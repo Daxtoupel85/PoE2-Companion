@@ -6322,10 +6322,55 @@ html.pane-root, html.pane-root body, html.pane-root #root { height: 100%; }
   .db-detail-card { position: static; }
 }
 /* Tabs without room for their names: icons only, the open tab keeps its name */
-.tabs.compact .tab:not(.active) .tab-label { display: none; }
-.tabs.compact .tab { padding: 0 11px; }
+.tabs.compact > .tab:not(.active) .tab-label { display: none; }
+.tabs.compact > .tab { padding: 0 11px; }
 @media (max-width: 1100px) {
   .skill-side { flex: none; }
 }
 /* Window tools (split view, another build, loadout) beside the logo */
 .topbar-tools { display: flex; align-items: center; gap: 6px; margin-left: 6px; padding-left: 12px; border-left: 1px solid var(--line); }
+
+/* Overlay analysis: the verdict, a chip per slot, the limits the item breaks, equip */
+.ov-verdict { display: flex; align-items: baseline; gap: 10px; padding: 9px 12px; margin-bottom: 10px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); }
+.ov-verdict strong { font-size: 17px; }
+.ov-verdict span { font-size: 12.5px; color: var(--muted); }
+.ov-verdict.pos { border-color: rgba(110, 200, 120, 0.45); background: rgba(110, 200, 120, 0.08); }
+.ov-verdict.pos strong, .ov-chip.pos { color: #8fd694; }
+.ov-verdict.neg { border-color: rgba(230, 100, 90, 0.45); background: rgba(230, 100, 90, 0.08); }
+.ov-verdict.neg strong, .ov-chip.neg { color: #ef8a80; }
+.ov-verdict.mixed strong, .ov-chip.mixed { color: #e8c170; }
+.ov-verdict.mixed { border-color: rgba(232, 193, 112, 0.4); }
+.ov-verdict.warn { border-color: rgba(240, 140, 60, 0.6); background: rgba(240, 140, 60, 0.1); }
+.ov-verdict.warn strong, .ov-chip.warn { color: #f5a25d; }
+.ov-chip { font-size: 11.5px; font-weight: 600; margin: 0 6px; }
+.ov-chip.same { color: var(--muted); }
+.ov-warnings { margin: 4px 0 6px; padding: 0; list-style: none; }
+.ov-warnings li { color: #f5a25d; font-size: 12.5px; padding-left: 14px; position: relative; }
+.ov-warnings li::before { content: "!"; position: absolute; left: 2px; font-weight: 700; }
+.ov-equip { margin-top: 6px; }
+
+/* Items, a picked slot: Recommended / To buy */
+.slot-view { margin-bottom: 10px; }
+.to-buy-keep { margin: 0 0 8px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.to-buy-keep li { padding: 3px 9px; border-radius: 6px; font-size: 12.5px; background: rgba(240, 140, 60, 0.1); border: 1px solid rgba(240, 140, 60, 0.35); color: #f5b27a; }
+.to-buy-weight { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin: 2px 0 8px; }
+.to-buy-weight input { flex: 1; max-width: 220px; }
+.to-buy-list { margin: 0; padding: 0; list-style: none; }
+.to-buy-list li { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 4px; gap: 3px 12px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+.to-buy-list .bar-track { grid-column: 1 / -1; height: 3px; }
+.to-buy-mod { font-size: 13px; }
+.to-buy-gain { display: flex; gap: 10px; white-space: nowrap; }
+
+/* Total DPS and eHP changes: bold everywhere they are measured */
+.tip-line.tip-key { font-weight: 700; font-size: 1.06em; }
+.delta.key { font-weight: 700; font-size: 12px; }
+.key-gain > span { font-weight: 700; }
+.ov-deltas tr.big th, .ov-deltas tr.big td:nth-child(2) { font-weight: 700; }
+.ov-verdict span { font-weight: 600; }
+
+/* Support gems: the whole outline in the gem's colour, a faint tint inside */
+.support-slot:not(.empty) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gem) 75%, transparent);
+  background: color-mix(in srgb, var(--gem) 7%, var(--panel));
+}
+.support-slot:not(.empty):hover:not(:disabled) { background: color-mix(in srgb, var(--gem) 14%, var(--panel-3)); }

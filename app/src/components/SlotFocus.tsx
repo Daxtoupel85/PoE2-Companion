@@ -67,6 +67,9 @@ const MAX_FOUND_BASES = 12;
 
 export function SlotFocus({ slot, db, owned, onClose, query = "" }: { slot: api.ItemSlot; db: Db | null; owned: ReactNode; onClose: () => void; query?: string }) {
   const searching = query.trim().length > 0;
+  const [view, setView] = useState<"reco" | "buy">(() => (localStorage.getItem("slotFocus:view") === "buy" ? "buy" : "reco"));
+  const pick = (v: "reco" | "buy") => (localStorage.setItem("slotFocus:view", v), setView(v));
+  const buying = view === "buy" && !searching && !!slot.itemId;
   const store = useStore();
   const item = slot.item;
   const [tip, setTip] = useState<api.TooltipLine[] | null>(null);
@@ -83,9 +86,27 @@ export function SlotFocus({ slot, db, owned, onClose, query = "" }: { slot: api.
   return (
     <div className="slot-focus">
       <section className="slot-col" aria-label="Recommended items">
-        <h4>{searching ? `Every item for this slot matching “${query.trim()}”` : "Recommended"}</h4>
+        {searching ? (
+          <h4>Every item for this slot matching “{query.trim()}”</h4>
+        ) : (
+          <div className="segmented slot-view" role="tablist" aria-label="Left column">
+            <button role="tab" aria-selected={!buying} className={!buying ? "active" : ""} onClick={() => pick("reco")}>
+              Recommended
+            </button>
+            <button
+              role="tab"
+              aria-selected={buying}
+              className={buying ? "active" : ""}
+              disabled={!slot.itemId}
+              onClick={() => pick("buy")}
+              title="What to search in the trade for this slot: what a replacement must keep, then the affixes worth the most for your build"
+            >
+              To buy
+            </button>
+          </div>
+        )}
         {/^Weapon 2/.test(slot.name) && offHandNote(offHandRule(slot.name)) && <p className="muted small">{offHandNote(offHandRule(slot.name))}</p>}
-        <Recommended slot={slot} db={db} query={query} />
+        {buying ? <ToBuy slot={slot} /> : <Recommended slot={slot} db={db} query={query} />}
       </section>
       <section className="slot-col" aria-label="Item in this slot">
         <div className="slot-current">
@@ -339,6 +360,96 @@ export function Recommended({ slot, db, onPicked, query = "" }: { slot: api.Item
   );
 }
 
+const keepText = (k: api.HardWarning) =>
+  k.kind === "resist" ? `+${k.short}% ${k.stat}` : k.kind === "attribute" ? `+${Math.ceil(k.short)} ${k.stat}` : `+${Math.ceil(k.short)} Spirit`;
+const pctText = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v) < 0.05 ? "0" : Math.abs(v).toFixed(1)}%`;
+
+/** What to look for in the trade for this slot: the limits a replacement must keep (without the worn item a
+ * resistance falls under its cap, an attribute or Spirit runs short), then the affixes of its base that add the
+ * most, measured by the engine, weighted between damage and defence. */
+function ToBuy({ slot }: { slot: api.ItemSlot }) {
+  const store = useStore();
+  const [res, setRes] = useState<api.SlotShopping | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [w, setW] = useState(() => Number(localStorage.getItem("toBuy:weight") ?? 50));
+  useEffect(() => {
+    let live = true;
+    setRes(null);
+    setErr(null);
+    api.slotShopping(slot.name).then(
+      (r) => live && setRes(r),
+      (e) => live && setErr(String(e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [slot.name, slot.itemId, store.version]);
+  if (err) return <p className="neg small">{err}</p>;
+  if (!res) return <p className="muted small">The engine tries every affix of this base on your item…</p>;
+  const weight = res.hasDps ? w / 100 : 0;
+  const rows = res.mods
+    .map((m) => ({ ...m, score: weight * m.dps + (1 - weight) * m.ehp }))
+    .filter((m) => m.score > 0.05)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 14);
+  const max = Math.max(1e-9, ...rows.map((r) => r.score));
+  return (
+    <>
+      <h5 className="reco-sub">A replacement must bring</h5>
+      {res.keep.length ? (
+        <ul className="to-buy-keep">
+          {res.keep.map((k) => (
+            <li key={k.stat}>{keepText(k)}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted small">Nothing required: without this item your resistances stay capped, your requirements and Spirit stay met.</p>
+      )}
+      <h5 className="reco-sub">Then look for</h5>
+      {res.hasDps && (
+        <label className="to-buy-weight">
+          <span>Defence</span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={10}
+            value={w}
+            onChange={(e) => (setW(Number(e.target.value)), localStorage.setItem("toBuy:weight", e.target.value))}
+            aria-label="Weight between defence and damage"
+          />
+          <span>Damage</span>
+        </label>
+      )}
+      {rows.length === 0 ? (
+        <p className="muted small">No affix of this base adds damage or eHP to your build.</p>
+      ) : (
+        <ul className="to-buy-list">
+          {rows.map((r) => (
+            <li key={r.mod}>
+              <span className="to-buy-mod">
+                {r.mod}
+                <span className="muted small"> {r.kind.toLowerCase()}</span>
+              </span>
+              <span className="to-buy-gain small key-gain">
+                {res.hasDps && <span className={r.dps > 0.05 ? "pos" : "muted"}>DPS {pctText(r.dps)}</span>}
+                <span className={r.ehp > 0.05 ? "pos" : "muted"}>eHP {pctText(r.ehp)}</span>
+              </span>
+              <span className="bar-track" aria-hidden>
+                <span className="bar-fill" style={{ width: `${Math.max(6, (r.score / max) * 100)}%` }} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="muted small reco-foot">
+        Best tier up to item level 82, middle roll, added to your {res.item}. Search these in the in-game trade, then hover a listing and press the
+        overlay's analysis key: it says if the item is better for your build.
+      </p>
+    </>
+  );
+}
+
 const STAT_LABEL: Record<string, string> = { Armour: "Armour", Evasion: "Evasion", EnergyShield: "Energy shield", Ward: "Ward", BlockChance: "Block" };
 /** Base stats, with the difference to the current base when it has the same stat. */
 function baseStats(b: api.DbEntry, cur?: api.DbEntry) {
@@ -362,22 +473,23 @@ export function Deltas({ before, after, failed }: { before: api.SlotSample | nul
   if (failed) return <span className="muted small">not measured</span>;
   if (!after || !before) return <span className="muted small">…</span>;
   const pct = (a: number, b: number) => (b > 0 ? ((a - b) / b) * 100 : 0);
-  const chips: { label: string; v: number; text: string }[] = [];
+  // DPS and eHP first and bold: the two numbers that decide
+  const chips: { label: string; v: number; text: string; key?: boolean }[] = [];
   if (before.dps > 0) {
     const p = pct(after.dps, before.dps);
-    chips.push({ label: "DPS", v: p, text: `${p >= 0 ? "+" : ""}${p.toFixed(1)}%` });
+    chips.push({ label: "DPS", v: p, text: `${p >= 0 ? "+" : ""}${p.toFixed(1)}%`, key: true });
   }
+  const ph = pct(after.ehp, before.ehp);
+  if (Math.abs(ph) >= 0.1) chips.push({ label: "eHP", v: ph, text: `${ph > 0 ? "+" : ""}${ph.toFixed(1)}%`, key: true });
   const dl = after.life - before.life;
   if (Math.abs(dl) >= 1) chips.push({ label: "Life", v: dl, text: `${dl > 0 ? "+" : ""}${fmt(dl)}` });
   const de = after.es - before.es;
   if (Math.abs(de) >= 1) chips.push({ label: "ES", v: de, text: `${de > 0 ? "+" : ""}${fmt(de)}` });
-  const ph = pct(after.ehp, before.ehp);
-  if (Math.abs(ph) >= 0.1) chips.push({ label: "eHP", v: ph, text: `${ph > 0 ? "+" : ""}${ph.toFixed(1)}%` });
   if (!chips.length) return <span className="muted small">no change</span>;
   return (
     <span className="reco-deltas">
       {chips.slice(0, 3).map((c) => (
-        <span key={c.label} className={`delta ${c.v > 0 ? "pos" : c.v < 0 ? "neg" : ""}`}>
+        <span key={c.label} className={`delta ${c.v > 0 ? "pos" : c.v < 0 ? "neg" : ""} ${c.key ? "key" : ""}`}>
           <span className="delta-label">{c.label}</span> {c.text}
         </span>
       ))}
