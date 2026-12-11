@@ -85,9 +85,9 @@ export function StatSidebar() {
           <span className="dps-hero-label">{hero.label}</span>
           <span className="dps-hero-value">{hero.value}</span>
           <span className="dps-hero-skill">{heroIsFull ? "All skills ticked for Full DPS" : overview.mainSkill}</span>
-          {overview.weaponSet === 2 && (
-            <span className="dps-hero-ws" title="Numbers use your second weapon set (Items tab: I / II above the weapons)">
-              With weapon set II
+          {(overview.weaponSet ?? 1) > 1 && (
+            <span className="dps-hero-ws" title="Numbers use another weapon set than the first (Items tab: I / II / III above the weapons)">
+              With weapon set {"I".repeat(overview.weaponSet ?? 1)}
             </span>
           )}
         </button>

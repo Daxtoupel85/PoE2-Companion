@@ -636,7 +636,7 @@ mod tests {
                     newBuild()
                     build.itemsTab:CreateDisplayItemFromRaw("New Item\nRazor Quarterstaff\n80% increased Spell Damage")
                     build.itemsTab:AddDisplayItem()
-                    build.skillsTab:PasteSocketGroup("Fireball 20/0  1\nFire Penetration I 1/0  1\nControlled Destruction 1/0  1")
+                    build.skillsTab:PasteSocketGroup("Fireball 20/0  1\nRapid Casting I 1/0  1\nControlled Destruction 1/0  1")
                     build.mainSocketGroup = 1
                     build.characterLevel = 60
                     build.characterLevelAutoMode = false
@@ -682,8 +682,8 @@ mod tests {
         assert_eq!(r.removals.len(), 2);
         assert!(r.removals.iter().all(|g| g.dps < r.base_dps));
         assert!(r.candidates.iter().all(|c| c.swaps.len() == 2));
-        let pen2 = r.candidates.iter().find(|c| c.name == "Fire Penetration II").expect("Fire Penetration II");
-        assert_eq!(pen2.family_of.as_deref(), Some("Fire Penetration I"));
+        let fam2 = r.candidates.iter().find(|c| c.name == "Rapid Casting II").expect("Rapid Casting II");
+        assert_eq!(fam2.family_of.as_deref(), Some("Rapid Casting I"));
 
         let after = engine.call(summarize).unwrap();
         let dps = |b: &BuildSummary| b.stats.iter().find(|s| s.key == "TotalDPS").map(|s| s.value);
@@ -829,7 +829,7 @@ mod tests {
         println!("skills: {} groups, main {}", skills["groups"].as_array().unwrap().len(), skills["main"]);
         st("setGem", json!({ "group": 1, "gem": 1, "level": 15 }));
         assert_eq!(st("skills", Value::Null)["groups"][0]["gems"][0]["level"], json!(15));
-        st("addGem", json!({ "group": 2, "name": "Lightning Penetration" }));
+        st("addGem", json!({ "group": 2, "name": "Arcane Surge" }));
         st("removeGem", json!({ "group": 2, "gem": 3 }));
         let dps = st("skillDps", Value::Null);
         println!("dps by group: {dps}");
@@ -907,6 +907,16 @@ Item Level: 80
         assert_ne!(after["activeSet"], before["activeSet"]);
         st("setItemSet", json!({ "secondWeapons": true }));
         assert_eq!(st("items", Value::Null)["secondWeapons"], json!(true));
+        assert_eq!(st("items", Value::Null)["weaponSet"], json!(2));
+        assert_eq!(st("overview", Value::Null)["weaponSet"], json!(2));
+        // Weapon set numbers (PoB 1.0 has a third set): 1 brings weapons I back, 3 is capped without the mod
+        st("setItemSet", json!({ "weaponSet": 1 }));
+        assert_eq!(st("items", Value::Null)["secondWeapons"], json!(false));
+        st("setItemSet", json!({ "weaponSet": 3 }));
+        assert_eq!(st("items", Value::Null)["weaponSets"], json!(2));
+        assert_eq!(st("items", Value::Null)["weaponSet"], json!(2));
+        let pts = st("overview", Value::Null)["points"].clone();
+        assert!(pts["ws3"].is_number() && pts["weaponSets"] == json!(2), "{pts}");
         st("setItemSet", json!({ "id": before["activeSet"], "secondWeapons": false }));
         assert_eq!(st("items", Value::Null)["activeSet"], before["activeSet"]);
 

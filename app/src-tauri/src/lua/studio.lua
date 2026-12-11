@@ -121,12 +121,31 @@ end
 -- Overview: PoB's stat column, as is
 ---------------------------------------------------------------------------
 
+-- Weapon sets. PoB 1.0 has a third one (with "Gain an additional Weapon Set") and keeps the active set as a number
+-- (itemSet.weaponSet); older engines only had useSecondWeaponSet. Both are read and written, so either engine works.
+local SET_SUFFIX = { "", " Swap", " Set 3" }
+local function activeWeaponSet(set)
+  set = set or build.itemsTab.activeItemSet
+  if not set then return 1 end
+  return tonumber(set.weaponSet) or (set.useSecondWeaponSet and 2 or 1)
+end
+local function setActiveWeaponSet(set, n)
+  set.weaponSet = n
+  set.useSecondWeaponSet = n == 2
+end
+local function weaponSetCount()
+  local it = build.itemsTab
+  if not it.GetWeaponSetCount then return 2 end
+  local ok, n = pcall(it.GetWeaponSetCount, it)
+  return ok and n or 2
+end
+
 local function points()
   local spec = build.spec
-  local used, ascUsed, _, _, ws1, ws2 = spec:CountAllocNodes()
+  local used, ascUsed, _, _, ws1, ws2, ws3 = spec:CountAllocNodes()
   local out = build.calcsTab.mainOutput or {}
   local maxWs = build.maxWeaponSets or 0
-  ws1, ws2 = ws1 or 0, ws2 or 0
+  ws1, ws2, ws3 = ws1 or 0, ws2 or 0, ws3 or 0
   -- PoB's budget is the level 100 one (99 + every quest point). With a level set by hand, count what that level
   -- gives: a point per level after the first, plus the quest points of the acts done by then.
   -- Quest points also give as many weapon set points.
@@ -140,13 +159,18 @@ local function points()
     max = math.min(max, level - 1 + quest)
     wsMax = math.min(wsMax, quest)
   end
+  -- A weapon set point is spent once for a node in every set: only the most used set costs points
+  local sets = math.max(weaponSetCount(), ws3 > 0 and 3 or 2)
+  local shared = ws1 + ws2 + (sets == 3 and ws3 or 0) - math.max(ws1, ws2, sets == 3 and ws3 or 0)
   return {
-    used = used - math.min(ws1, ws2),
+    used = used - shared,
     max = max + (out.ExtraPoints or 0),
     ascUsed = ascUsed or 0,
     ascMax = 8,
     ws1 = ws1,
     ws2 = ws2,
+    ws3 = ws3,
+    weaponSets = sets,
     wsMax = wsMax + (out.PassivePointsToWeaponSetPoints or 0),
   }
 end
@@ -184,7 +208,7 @@ function S.overview()
     points = points(),
     stats = stats,
     warnings = warnings,
-    weaponSet = (build.itemsTab.activeItemSet and build.itemsTab.activeItemSet.useSecondWeaponSet) and 2 or 1,
+    weaponSet = activeWeaponSet(),
   }
 end
 
@@ -403,10 +427,10 @@ end
 -- Changing tree state: allocated nodes, class, points.
 function S.treeState()
   local spec = build.spec
-  local alloc, ws1, ws2 = arr(), arr(), arr()
+  local alloc, ws1, ws2, ws3 = arr(), arr(), arr(), arr()
   for id, n in pairs(spec.allocNodes) do
     alloc[#alloc + 1] = id
-    if n.allocMode == 1 then ws1[#ws1 + 1] = id elseif n.allocMode == 2 then ws2[#ws2 + 1] = id end
+    if n.allocMode == 1 then ws1[#ws1 + 1] = id elseif n.allocMode == 2 then ws2[#ws2 + 1] = id elseif n.allocMode == 3 then ws3[#ws3 + 1] = id end
   end
   local overrides = arr()
   for id in pairs(spec.hashOverrides or {}) do
@@ -466,7 +490,7 @@ function S.treeState()
     radii[i] = { outer = r.outer * mult, inner = r.inner * mult, label = r.label, increased = r.increased or nil, col = (r.col or ""):gsub("^%^x", "#") }
   end
   return {
-    alloc = alloc, ws1 = ws1, ws2 = ws2, overrides = overrides, granted = granted, jewels = jewels,
+    alloc = alloc, ws1 = ws1, ws2 = ws2, ws3 = ws3, overrides = overrides, granted = granted, jewels = jewels,
     rings = rings, leapRings = leapRings, radii = radii,
     classId = spec.curClassId, className = spec.curClassName,
     ascId = spec.curAscendClassId or 0,
@@ -1035,8 +1059,12 @@ function S.items()
   end
   return {
     slots = slots, items = items, sets = sets, activeSet = it.activeItemSetId,
-    secondWeapons = it.activeItemSet and it.activeItemSet.useSecondWeaponSet and true or false,
-    offHand = { ["Weapon 2"] = offHandRule("Weapon 1"), ["Weapon 2 Swap"] = offHandRule("Weapon 1 Swap") },
+    secondWeapons = activeWeaponSet() == 2,
+    weaponSet = activeWeaponSet(), weaponSets = weaponSetCount(),
+    offHand = {
+      ["Weapon 2"] = offHandRule("Weapon 1"), ["Weapon 2 Swap"] = offHandRule("Weapon 1 Swap"),
+      ["Weapon 2 Set 3"] = weaponSetCount() == 3 and offHandRule("Weapon 1 Set 3") or nil,
+    },
   }
 end
 
@@ -1049,8 +1077,10 @@ function S.setItemSet(a)
   elseif a.id and it.itemSets[a.id] then
     it:SetActiveItemSet(a.id)
   end
-  if a.secondWeapons ~= nil and it.activeItemSet then
-    it.activeItemSet.useSecondWeaponSet = a.secondWeapons and true or false
+  if a.weaponSet and it.activeItemSet then
+    setActiveWeaponSet(it.activeItemSet, math.max(1, math.min(weaponSetCount(), a.weaponSet)))
+  elseif a.secondWeapons ~= nil and it.activeItemSet then
+    setActiveWeaponSet(it.activeItemSet, a.secondWeapons and 2 or 1)
   end
   it:PopulateSlots()
   undo(it)
@@ -1291,8 +1321,9 @@ function S.dbAdd(a)
   it:AddItem(item, true)
   local slotName = a.slot or (a.equip ~= false and item:GetPrimarySlot()) or nil
   if slotName and it.slots[slotName] then
-    if not a.slot and it.slots[slotName].weaponSet == 1 and it.activeItemSet.useSecondWeaponSet then
-      slotName = slotName .. " Swap"
+    if not a.slot and it.slots[slotName].weaponSet == 1 and activeWeaponSet() > 1 then
+      local swapped = slotName .. SET_SUFFIX[activeWeaponSet()]
+      if it.slots[swapped] then slotName = swapped end
     end
     if it:IsItemValidForSlot(item, slotName) then it.slots[slotName]:SetSelItemId(item.id) else slotName = nil end
   else
@@ -2484,9 +2515,9 @@ local function weaponSetsOf(g)
     return not ok or v ~= false
   end
   return {
-    set1 = g.set1 ~= false, set2 = g.set2 ~= false,
+    set1 = g.set1 ~= false, set2 = g.set2 ~= false, set3 = g.set3 ~= false, count = weaponSetCount(),
     locked = okL and locked and true or false, forcedBoth = g.forcedBoth and true or false,
-    valid1 = valid(1), valid2 = valid(2),
+    valid1 = valid(1), valid2 = valid(2), valid3 = valid(3),
   }
 end
 
@@ -2825,14 +2856,15 @@ function S.setGroup(a)
   if a.fullDPS ~= nil then g.includeInFullDPS = a.fullDPS end
   if a.label ~= nil then g.label = a.label end
   -- Weapon sets: at least one stays on, and locked groups keep theirs
-  if a.set1 ~= nil or a.set2 ~= nil then
+  if a.set1 ~= nil or a.set2 ~= nil or a.set3 ~= nil then
     local st = build.skillsTab
     local okL, locked = pcall(st.IsSocketGroupWeaponSetLocked, st, g)
     if (okL and locked) or g.forcedBoth then error("The weapon sets of this skill are fixed by its source.") end
     local s1 = a.set1 == nil and g.set1 ~= false or a.set1 == true
     local s2 = a.set2 == nil and g.set2 ~= false or a.set2 == true
-    if not s1 and not s2 then error("A skill must be used in at least one weapon set.") end
-    g.set1, g.set2 = s1, s2
+    local s3 = a.set3 == nil and g.set3 ~= false or a.set3 == true
+    if not s1 and not s2 and not (s3 and weaponSetCount() == 3) then error("A skill must be used in at least one weapon set.") end
+    g.set1, g.set2, g.set3 = s1, s2, s3
   end
   return processGroup(g)
 end
@@ -3391,16 +3423,92 @@ local GAME_SLOT = {
   Helm1 = "Helmet", BodyArmour1 = "Body Armour", Gloves1 = "Gloves", Boots1 = "Boots", Amulet1 = "Amulet",
   Belt1 = "Belt", Ring1 = "Ring 1", Ring2 = "Ring 2", Ring3 = "Ring 3",
 }
+-- The game's passive ids ("witch_sorceress_notable1") <-> nodes of the build's tree. PoB's 1.0 tree gives the
+-- node names instead of those ids; its older trees still have them, with the same node hashes, so the newest
+-- older tree that has them fills in (loaded once, PoB keeps it). Nodes new in 1.0 are not in it: they are left out.
+local gameIdsCache
+local function gameIds()
+  local tree = build.spec.tree
+  if gameIdsCache and gameIdsCache.tree == tree then return gameIdsCache end
+  local byString, ofNode = {}, {}
+  local function add(t)
+    local n = 0
+    for id, node in pairs(t.nodes) do
+      local sid = node.iname
+      if sid and sid ~= node.dn and tree.nodes[id] and not ofNode[id] then
+        if not byString[sid] then byString[sid] = id end
+        ofNode[id] = sid
+        n = n + 1
+      end
+    end
+    return n
+  end
+  add(tree)
+  for i = #treeVersionList, 1, -1 do
+    local v = treeVersionList[i]
+    if v ~= build.spec.treeVersion then
+      local ok, t = pcall(main.LoadTree, main, v)
+      if ok and t and t.nodes and add(t) > 0 then break end
+    end
+  end
+  gameIdsCache = { tree = tree, byString = byString, ofNode = ofNode }
+  return gameIdsCache
+end
+
+-- The game's build files do not say which attribute each attribute passive gives: once the stage's gear and gems
+-- are in, each goes where the requirements lack the most (then to what they ask the most, the class breaking ties),
+-- as when allocating by hand.
+local function spreadAttributes(spec)
+  local ids = {}
+  for id, n in pairs(spec.allocNodes) do
+    if n.isAttribute then ids[#ids + 1] = id end
+  end
+  if #ids == 0 then return end
+  table.sort(ids)
+  local amount = {}
+  for _, id in ipairs(ids) do
+    local opt = spec.tree.nodes[id].options and spec.tree.nodes[id].options[1]
+    amount[id] = opt and opt.stats and opt.stats[1] and tonumber(opt.stats[1]:match("(%d+)")) or 5
+    spec:SwitchAttributeNode(id, 1)
+  end
+  spec:BuildAllDependsAndPaths()
+  build.buildFlag = true
+  pcall(runCallback, "OnFrame")
+  local out = build.calcsTab.mainOutput or {}
+  local class = spec.tree.classes and spec.tree.classes[spec.curClassId] or {}
+  local need = {}
+  for i, k in ipairs({ "Str", "Dex", "Int" }) do
+    local have = out[k] or 0
+    -- every attribute passive is on Strength now: take them off
+    if i == 1 then for _, id in ipairs(ids) do have = have - amount[id] end end
+    local lean = (class["base_" .. k:lower()] or 0) / 1000
+    need[i] = { short = (out["Req" .. k] or 0) - have, req = (out["Req" .. k] or 0) + lean }
+  end
+  for _, id in ipairs(ids) do
+    local best = 1
+    for i = 2, 3 do
+      if need[i].short > need[best].short then best = i end
+    end
+    if need[best].short <= 0 then
+      best = 1
+      for i = 2, 3 do
+        if need[i].req > need[best].req then best = i end
+      end
+    end
+    need[best].short = need[best].short - amount[id]
+    spec:SwitchAttributeNode(id, best)
+  end
+  spec:BuildAllDependsAndPaths()
+  build.buildFlag = true
+end
+
 function S.importGameBuild(a)
   local stages = a.stages or {}
   if #stages == 0 then error("No stage in this file") end
   newBuild()
   build.buildName = (type(a.name) == "string" and a.name ~= "") and a.name or "Game build"
   local tree = build.spec.tree
-  local byString = {}
-  for id, node in pairs(tree.nodes) do
-    if node.iname then byString[node.iname] = id end
-  end
+  local byString = gameIds().byString
   local gemByGameId = {}
   for key, g in pairs(build.data.gems) do
     gemByGameId[key] = g
@@ -3479,6 +3587,25 @@ function S.importGameBuild(a)
     else
       spec:ImportFromNodeList(nil, spec.curClassId, spec.curAscendClassId or 0, 0, hashes, sets, {}, {})
     end
+    -- Passives PoB dropped because they do not link up to the class start (ids that moved between trees: PoB's
+    -- 1.0 tree has no game ids, see gameIds): each is taken with PoB's shortest path, nearest first.
+    local rerouted = 0
+    for _ = 1, #hashes do
+      local best, bestLen
+      for _, id in ipairs(hashes) do
+        local node = spec.nodes[id]
+        if node and not node.alloc and node.type ~= "Mastery" and node.path and #node.path > 0 and (not bestLen or #node.path < bestLen) then
+          best, bestLen = node, #node.path
+        end
+      end
+      if not best then break end
+      spec.allocMode = sets[best.id] or 0
+      local ok = pcall(spec.AllocNode, spec, best)
+      spec.allocMode = 0
+      if not ok then break end
+      rerouted = rerouted + 1
+    end
+    report.reroutedNodes = (report.reroutedNodes or 0) + rerouted
     -- Gems: active gems at the stage's level (about a level every 5), supports at 1
     local gemLevel = math.max(1, math.min(20, math.floor(level / 5) + 1))
     for _, sk in ipairs(d.skills or {}) do
@@ -3529,6 +3656,7 @@ function S.importGameBuild(a)
       end
     end
     it:PopulateSlots()
+    spreadAttributes(spec)
     -- The stage's main skill (the guide's gem that deals the most damage there) goes first in its skill set: the
     -- main skill is one group number for the whole build, so it stays right when switching loadouts
     do
@@ -3594,10 +3722,11 @@ function S.exportGameBuild()
     local cls = spec.tree.classes[spec.curClassId]
     local asc = cls and cls.classes and cls.classes[spec.curAscendClassId]
     local passives = arr()
-    for _, node in pairs(spec.allocNodes) do
+    local ofNode = gameIds().ofNode
+    for id, node in pairs(spec.allocNodes) do
       -- The game lists the ascendancy start, not the class start
-      if node.iname and node.type ~= "ClassStart" then
-        local e = { id = node.iname }
+      if ofNode[id] and node.type ~= "ClassStart" then
+        local e = { id = ofNode[id] }
         if node.allocMode and node.allocMode ~= 0 then e.weapon_set = node.allocMode end
         passives[#passives + 1] = e
       end
@@ -3747,7 +3876,7 @@ function S.demoBuild()
   end
 
   -- Skills
-  build.skillsTab:PasteSocketGroup("Fireball 20/0  1\nFire Penetration I 1/0  1\nControlled Destruction 1/0  1\nPierce I 1/0  1")
+  build.skillsTab:PasteSocketGroup("Fireball 20/0  1\nRapid Casting I 1/0  1\nControlled Destruction 1/0  1\nPierce I 1/0  1")
   build.skillsTab:PasteSocketGroup("Arc 20/0  1\nChain I 1/0  1")
   build.mainSocketGroup = 1
   build.buildName = "Demo: Stormweaver Sorceress"

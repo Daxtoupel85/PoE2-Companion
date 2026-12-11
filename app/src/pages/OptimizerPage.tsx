@@ -495,6 +495,7 @@ function TreePeek({ opt, x, y, removing }: { opt: PassiveOption; x: number; y: n
         nodeColor: new Map(),
         ws1: new Set(state.ws1),
         ws2: new Set(state.ws2),
+        ws3: new Set(state.ws3 ?? []),
         jewels: jewelMap(state.jewels),
         focus: new Set([opt.id]),
       },

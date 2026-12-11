@@ -66,10 +66,13 @@ export function EquipmentDoll({
     if (!it || !s.itemId) return [{ label: "Create an item…", onClick: () => openItemEditor({ mode: "create", slot: s.name }) }];
     return itemMenu(store, { id: s.itemId, name: it.name, rarity: it.rarity, slot: s.name });
   };
-  const swap = data.secondWeapons;
+  const ws = data.weaponSet ?? (data.secondWeapons ? 2 : 1);
+  // A third set only with "Gain an additional Weapon Set" (PoB 1.0)
+  const wsCount = Math.max(data.weaponSets ?? 2, ws);
   const bySlot = new Map(data.slots.map((s) => [s.name, s]));
-  // With weapons II, the weapon slots shown are those of the second set.
-  const shown = (name: string) => (swap && name.startsWith("Weapon") ? (bySlot.get(`${name} Swap`) ?? bySlot.get(name)) : bySlot.get(name));
+  // With weapons II or III, the weapon slots shown are those of that set.
+  const SUFFIX = ["", " Swap", " Set 3"];
+  const shown = (name: string) => (ws > 1 && name.startsWith("Weapon") ? (bySlot.get(`${name}${SUFFIX[ws - 1]}`) ?? bySlot.get(name)) : bySlot.get(name));
 
   return (
     <div className={`equip-panel ${compact ? "compact" : ""}`} ref={fit.ref}>
@@ -92,13 +95,16 @@ export function EquipmentDoll({
       )}
       <div className="doll2" style={fit.zoom < 1 ? { zoom: fit.zoom } : undefined}>
         {(["Weapon 1", "Weapon 2"] as const).map((w) => (
-          <div key={w} className="weapon-swap" style={{ left: LAYOUT[w].x + LAYOUT[w].w / 2 - 17, top: LAYOUT[w].y - 16 }}>
-            <button className={!swap ? "on" : ""} onClick={() => swap && store.mutate("Weapons I…", () => api.setItemSet({ secondWeapons: false }))}>
-              I
-            </button>
-            <button className={swap ? "on" : ""} onClick={() => !swap && store.mutate("Weapons II…", () => api.setItemSet({ secondWeapons: true }))}>
-              II
-            </button>
+          <div key={w} className="weapon-swap" style={{ left: LAYOUT[w].x + LAYOUT[w].w / 2 - (wsCount === 3 ? 26 : 17), top: LAYOUT[w].y - 16 }}>
+            {[1, 2, 3].slice(0, wsCount).map((n) => (
+              <button
+                key={n}
+                className={ws === n ? "on" : ""}
+                onClick={() => ws !== n && store.mutate(`Weapons ${"I".repeat(n)}…`, () => api.setItemSet({ weaponSet: n, secondWeapons: n === 2 }))}
+              >
+                {"I".repeat(n)}
+              </button>
+            ))}
           </div>
         ))}
         {DOLL_SLOTS.map((name) => {

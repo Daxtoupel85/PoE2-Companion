@@ -31,7 +31,9 @@ const shape = (s: string) =>
     .replace(/[+-]?\d+(?:\.\d+)?/g, "#")
     .replace(/^\+#/, "#")
     .replace(/\+#/g, "#")
-    .trim();
+    .trim()
+    // The site changes capitals between patches ("Reload Speed" -> "Reload speed"): compare without them
+    .toLowerCase();
 
 let index: Map<string, TradeStatEntry[]> | null = null;
 export function indexStats(groups: { id: string; entries: TradeStatEntry[] }[]) {
@@ -52,9 +54,9 @@ function find(kind: string, line: string, local: boolean): TradeStatEntry | unde
   const s = shape(line);
   const tries = [s, s.replace(/ reduced /, " increased ").replace(/ less /, " more ")];
   for (const t of tries) {
-    const list = [...(index.get(`${kind}|${t}`) ?? []), ...(index.get(`${kind}|${t} (Local)`) ?? [])];
+    const list = [...(index.get(`${kind}|${t}`) ?? []), ...(index.get(`${kind}|${t} (local)`) ?? [])];
     if (!list.length) continue;
-    const pick = list.find((e) => /\(Local\)$/.test(e.text) === local) ?? list[0];
+    const pick = list.find((e) => /\(Local\)$/i.test(e.text) === local) ?? list[0];
     return pick;
   }
   return undefined;

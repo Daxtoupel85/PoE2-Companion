@@ -95,11 +95,12 @@ export interface TreeView {
   ascendancy: string | null;
   /** Specific colour for some allocated nodes (chosen attributes: Str, Dex, Int). */
   nodeColor: Map<number, string>;
-  /** Nodes allocated to weapon set 1 (red) and 2 (green), as in PoB. */
+  /** Nodes allocated to weapon set 1 (red), 2 (green) and 3 (blue, with "Gain an additional Weapon Set"). */
   ws1?: Set<number>;
   ws2?: Set<number>;
-  /** Current allocation mode: 0 normal, 1 or 2 = weapon set (colours the previewed path). */
-  mode?: 0 | 1 | 2;
+  ws3?: Set<number>;
+  /** Current allocation mode: 0 normal, 1 to 3 = weapon set (colours the previewed path). */
+  mode?: 0 | 1 | 2 | 3;
   /** Nodes highlighted from another page (optimizer): golden glow. */
   focus?: Set<number>;
   /** Jewels socketed in the tree: socket node id -> picture URL. */
@@ -157,6 +158,7 @@ const C = {
   highlight: "#5cb8ff",
   ws1: "#e0464a",
   ws2: "#3fd07a",
+  ws3: "#5a8ff0",
   focus: "#ffd27a",
   sinister: "#b884ff",
 };
@@ -215,8 +217,8 @@ function TreeCanvasImpl({ data, view, onHover: onHoverProp, onClick: onClickProp
   /** Links grouped by how they are drawn (normal, allocated, previewed path, removal, weapon sets), as one path per
    * group in world units: built when the view changes, not on every frame of a zoom or a pan. */
   const edgePaths = useMemo(() => {
-    const ws1 = view.ws1 ?? new Set<number>(), ws2 = view.ws2 ?? new Set<number>();
-    const paths = [0, 1, 2, 3, 4, 5].map(() => new Path2D());
+    const ws1 = view.ws1 ?? new Set<number>(), ws2 = view.ws2 ?? new Set<number>(), ws3 = view.ws3 ?? new Set<number>();
+    const paths = [0, 1, 2, 3, 4, 5, 6].map(() => new Path2D());
     for (const e of data.edges) {
       if (!visibleIds.has(e.a) || !visibleIds.has(e.b)) continue;
       const aA = view.alloc.has(e.a), bA = view.alloc.has(e.b);
@@ -230,7 +232,9 @@ function TreeCanvasImpl({ data, view, onHover: onHoverProp, onClick: onClickProp
               ? 4
               : ws2.has(e.a) || ws2.has(e.b)
                 ? 5
-                : 1
+                : ws3.has(e.a) || ws3.has(e.b)
+                  ? 6
+                  : 1
             : (view.preview.has(e.a) || aA) && (view.preview.has(e.b) || bA) && (view.preview.has(e.a) || view.preview.has(e.b))
               ? 2
               : 0;
@@ -411,8 +415,8 @@ function TreeCanvasImpl({ data, view, onHover: onHoverProp, onClick: onClickProp
     ctx.globalAlpha = 1;
 
     // 4. Links: normal ones first, then highlighted ones on top. Width in world units.
-    const ws1 = view.ws1 ?? new Set<number>(), ws2 = view.ws2 ?? new Set<number>();
-    const previewCol = view.mode === 1 ? C.ws1 : view.mode === 2 ? C.ws2 : C.edgePreview;
+    const ws1 = view.ws1 ?? new Set<number>(), ws2 = view.ws2 ?? new Set<number>(), ws3 = view.ws3 ?? new Set<number>();
+    const previewCol = view.mode === 1 ? C.ws1 : view.mode === 2 ? C.ws2 : view.mode === 3 ? C.ws3 : C.edgePreview;
     const layers: [string, number][] = [
       [C.edge, 7],
       [C.edgeAlloc, 11],
@@ -420,6 +424,7 @@ function TreeCanvasImpl({ data, view, onHover: onHoverProp, onClick: onClickProp
       [C.edgeRemove, 11],
       [C.ws1, 11],
       [C.ws2, 11],
+      [C.ws3, 11],
     ];
     ctx.lineCap = "round";
     for (let layer = 0; layer < layers.length; layer++) {
@@ -509,8 +514,8 @@ function TreeCanvasImpl({ data, view, onHover: onHoverProp, onClick: onClickProp
       const prev = view.preview.has(n.id);
       const rem = view.removePreview.has(n.id);
       const hl = view.highlight.has(n.id) || !!view.focus?.has(n.id);
-      const wsCol = ws1.has(n.id) ? C.ws1 : ws2.has(n.id) ? C.ws2 : undefined;
-      const prevCol = view.mode === 1 ? C.ws1 : view.mode === 2 ? C.ws2 : C.preview;
+      const wsCol = ws1.has(n.id) ? C.ws1 : ws2.has(n.id) ? C.ws2 : ws3.has(n.id) ? C.ws3 : undefined;
+      const prevCol = view.mode === 1 ? C.ws1 : view.mode === 2 ? C.ws2 : view.mode === 3 ? C.ws3 : C.preview;
       const hlCol = view.focus?.has(n.id) ? C.focus : C.highlight;
       const tiny = fr * c.s < 2.6;
 

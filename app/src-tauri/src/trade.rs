@@ -9,7 +9,8 @@ use serde_json::Value;
 
 const SITE: &str = "https://www.pathofexile.com";
 const UA: &str = crate::paths::USER_AGENT;
-const STATS_MAX_AGE: Duration = Duration::from_secs(24 * 3600);
+/// A few hours: a new league or patch renames stats, and a stale list leaves lines unmatched.
+const STATS_MAX_AGE: Duration = Duration::from_secs(6 * 3600);
 
 fn get(url: &str) -> Result<Value, String> {
     let r = crate::paths::HTTP.get(url).set("User-Agent", UA).call().map_err(describe)?;
@@ -55,15 +56,15 @@ fn cached(file: &str, path: &str, max_age: Duration) -> Result<Value, String> {
     }
 }
 
-/// Stat list ({result: [{id, label, entries: [{id, text, type}]}]}), cached a day.
+/// Stat list ({result: [{id, label, entries: [{id, text, type}]}]}), cached a few hours.
 pub fn stats() -> Result<Value, String> {
     cached("trade-stats.json", "/api/trade2/data/stats", STATS_MAX_AGE)
 }
 
 /// Currency of the listings' prices: trade id ("exalted") -> name and picture, from the site's static data
-/// (cached a week).
+/// (cached like the stats: a new league brings new currencies).
 pub fn currencies() -> Result<serde_json::Map<String, Value>, String> {
-    let v = cached("trade-static.json", "/api/trade2/data/static", Duration::from_secs(7 * 24 * 3600))?;
+    let v = cached("trade-static.json", "/api/trade2/data/static", STATS_MAX_AGE)?;
     let mut out = serde_json::Map::new();
     for g in v["result"].as_array().into_iter().flatten() {
         for e in g["entries"].as_array().into_iter().flatten() {

@@ -95,6 +95,8 @@ export const readGameBuild = (path: string) => invoke<{ name: string; text: stri
 export interface GameImportReport {
   stages: { name: string; level: number; passives: number; gems: number; items: number }[];
   missingNodes: number;
+  /** Passives that did not link up in PoB's tree (moved ids) and were reached by PoB's shortest path */
+  reroutedNodes?: number;
   missingGems: string[];
   missingItems: string[];
 }
@@ -145,6 +147,10 @@ export interface Points {
   ascMax: number;
   ws1: number;
   ws2: number;
+  /** Third weapon set (PoB 1.0, "Gain an additional Weapon Set"); older engines leave it out */
+  ws3?: number;
+  /** Weapon sets the build has: 2, or 3 with "Gain an additional Weapon Set" */
+  weaponSets?: number;
   wsMax: number;
 }
 
@@ -158,8 +164,8 @@ export interface Overview {
   points: Points;
   stats: DisplayStat[];
   warnings: string[];
-  /** Weapon set used for the numbers (1 or 2, PoB's Weapons I / II) */
-  weaponSet?: 1 | 2;
+  /** Weapon set used for the numbers (1 to 3, PoB's Weapons I / II / III) */
+  weaponSet?: 1 | 2 | 3;
 }
 export const getOverview = () => studio<Overview>("overview");
 
@@ -178,6 +184,7 @@ export interface TreeState {
   alloc: number[];
   ws1: number[];
   ws2: number[];
+  ws3?: number[];
   overrides: { id: number; name: string; stats: string[] }[];
   granted: number[];
   /** Jewels socketed in the tree: socket node id and the item */
@@ -388,6 +395,9 @@ export interface ItemsData {
   sets: { id: number; title: string }[];
   activeSet: number;
   secondWeapons: boolean;
+  /** Active weapon set (1 to 3) and how many the build has (2, or 3 with "Gain an additional Weapon Set") */
+  weaponSet?: number;
+  weaponSets?: number;
   /** What each off-hand slot accepts with the weapon in the main hand (PoB's rules). */
   offHand?: Record<string, OffHandRule>;
 }
@@ -397,7 +407,7 @@ export const getItems = () =>
     setOffHandRules(d.offHand ?? null);
     return d;
   });
-export const setItemSet = (args: { id?: number; new?: boolean; secondWeapons?: boolean }) => studio("setItemSet", args);
+export const setItemSet = (args: { id?: number; new?: boolean; secondWeapons?: boolean; weaponSet?: number }) => studio("setItemSet", args);
 export const itemTooltip = (id: number, slot?: string, compare = false) =>
   studio<{ lines: TooltipLine[]; raw: string }>("itemTooltip", { id, slot, compare });
 export const equipItem = (slot: string, id: number) => studio("equipItem", { slot, id });
@@ -436,7 +446,12 @@ export interface SkillGroup {
   gems: Gem[];
   activeSkills: string[];
   /** Weapon sets the group is used in (PoB's Set 1 / Set 2) */
-  weaponSets?: { set1: boolean; set2: boolean; locked: boolean; forcedBoth: boolean; valid1: boolean; valid2: boolean };
+  weaponSets?: {
+    set1: boolean; set2: boolean; set3?: boolean; locked: boolean; forcedBoth: boolean;
+    valid1: boolean; valid2: boolean; valid3?: boolean;
+    /** Weapon sets the build has (3 with "Gain an additional Weapon Set") */
+    count?: number;
+  };
 }
 export interface MainSkill {
   group: number;
@@ -473,7 +488,7 @@ export const getSkills = () => studio<{ groups: SkillGroup[]; main: MainSkill }>
 export const skillDps = (index?: number) => studio<{ index: number; dps?: number; full?: number }[]>("skillDps", index ? { index } : {});
 export const setMainSkill = (args: Partial<{ group: number; skill: number; statSet: number; part: number; stages: number; minion: string; minionSkill: number }>) =>
   studio("setMainSkill", args);
-export const setGroup = (index: number, args: Partial<{ enabled: boolean; fullDPS: boolean; label: string; set1: boolean; set2: boolean }>) => studio("setGroup", { index, ...args });
+export const setGroup = (index: number, args: Partial<{ enabled: boolean; fullDPS: boolean; label: string; set1: boolean; set2: boolean; set3: boolean }>) => studio("setGroup", { index, ...args });
 export const addGroup = (text?: string) => studio<{ index: number }>("addGroup", { text });
 export const deleteGroup = (index: number) => studio("deleteGroup", { index });
 export const addGem = (group: number, gemId: string) => studio("addGem", { group, gemId });

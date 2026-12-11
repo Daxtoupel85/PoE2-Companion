@@ -57,8 +57,8 @@ export function TreePage() {
   const [attrPick, setAttrPick] = useState<{ node: TreeNode; x: number; y: number; alloc: boolean } | null>(null);
   const [confirmClass, setConfirmClass] = useState<{ classId: number; ascId?: number } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  // Allocation mode: 0 = normal, 1 / 2 = weapon set 1 / 2 points (like Alt+wheel in PoB)
-  const [mode, setMode] = useState<0 | 1 | 2>(0);
+  // Allocation mode: 0 = normal, 1 / 2 / 3 = weapon set 1 / 2 / 3 points (like Alt+wheel in PoB)
+  const [mode, setMode] = useState<0 | 1 | 2 | 3>(0);
   const [focus, setFocus] = useState(() => takeFocus("tree"));
   useEffect(() => {
     const on = () => {
@@ -137,6 +137,7 @@ export function TreePage() {
       nodeColor,
       ws1: new Set(state?.ws1 ?? []),
       ws2: new Set(state?.ws2 ?? []),
+      ws3: new Set(state?.ws3 ?? []),
       jewels: jewelMap(state?.jewels),
       granted: new Set(state?.granted ?? []),
       rings: state?.rings,
@@ -314,6 +315,12 @@ export function TreePage() {
             Set II <b>{p.ws2}</b>
             <span>/{p.wsMax}</span>
           </button>
+          {((p.weaponSets ?? 2) === 3 || (p.ws3 ?? 0) > 0) && (
+            <button role="radio" aria-checked={mode === 3} className={`ws3 ${mode === 3 ? "on" : ""}`} onClick={() => setMode(3)} title="Allocate with weapon set 3 points (Gain an additional Weapon Set)">
+              Set III <b>{p.ws3 ?? 0}</b>
+              <span>/{p.wsMax}</span>
+            </button>
+          )}
         </div>
         <button
           className="btn ghost small danger-text"

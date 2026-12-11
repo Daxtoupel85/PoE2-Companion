@@ -640,6 +640,7 @@ function MiniTree({ tree, state }: { tree: TreeData; state: api.TreeState }) {
       nodeColor: new Map<number, string>(),
       ws1: new Set(state.ws1),
       ws2: new Set(state.ws2),
+      ws3: new Set(state.ws3 ?? []),
       jewels: jewelMap(state.jewels),
     }),
     [state],

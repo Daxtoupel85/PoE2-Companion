@@ -308,48 +308,53 @@ function category(g: api.SkillGroup, active: api.Gem | undefined, dps: number | 
   return "other";
 }
 
-/** Weapon sets the group is used in: "I" and "II", as PoB's Set 1 / Set 2 boxes. */
+/** Weapon sets the group is used in: "I", "II" (and "III" with a third set), as PoB's Set boxes. */
 function WeaponSets({ g }: { g: api.SkillGroup }) {
   const store = useStore();
   const w = g.weaponSets!;
   const fixed = w.locked || w.forcedBoth;
   const why = w.forcedBoth
-    ? "This skill reserves Spirit: it is used in both weapon sets."
+    ? "This skill reserves Spirit: it is used in every weapon set."
     : w.locked
       ? "Granted by a weapon: used only in that weapon's set."
       : "";
-  const button = (set: 1 | 2) => {
-    const on = set === 1 ? w.set1 : w.set2;
-    const valid = set === 1 ? w.valid1 : w.valid2;
-    const other = set === 1 ? w.set2 : w.set1;
+  // A third set only with "Gain an additional Weapon Set" (PoB 1.0)
+  const count = w.count === 3 ? 3 : 2;
+  const ons = [w.set1, w.set2, w.set3 !== false];
+  const valids = [w.valid1, w.valid2, w.valid3 !== false];
+  const roman = (n: number) => "I".repeat(n);
+  const button = (set: 1 | 2 | 3) => {
+    const on = ons[set - 1];
+    const valid = valids[set - 1];
+    const other = ons.slice(0, count).some((v, i) => v && i !== set - 1);
     const title = !valid
-      ? `The weapons of set ${set === 1 ? "I" : "II"} cannot use this skill`
+      ? `The weapons of set ${roman(set)} cannot use this skill`
       : fixed
         ? why
         : on
           ? other
-            ? `Used with weapon set ${set === 1 ? "I" : "II"}: click to stop`
+            ? `Used with weapon set ${roman(set)}: click to stop`
             : "A skill must be used in at least one weapon set"
-          : `Also use it with weapon set ${set === 1 ? "I" : "II"}`;
+          : `Also use it with weapon set ${roman(set)}`;
     return (
       <button
+        key={set}
         className={`ws-set ws${set} ${on ? "on" : ""} ${valid ? "" : "invalid"}`}
         aria-pressed={on}
         disabled={fixed || (on && !other)}
         title={title}
         onClick={(e) => {
           e.stopPropagation();
-          void store.mutate("Changing weapon sets…", () => api.setGroup(g.index, set === 1 ? { set1: !on } : { set2: !on }));
+          void store.mutate("Changing weapon sets…", () => api.setGroup(g.index, { [`set${set}`]: !on }));
         }}
       >
-        {set === 1 ? "I" : "II"}
+        {roman(set)}
       </button>
     );
   };
   return (
     <span className="ws-sets" title={fixed ? why : "Weapon sets this skill is used in"}>
-      {button(1)}
-      {button(2)}
+      {([1, 2, 3] as const).slice(0, count).map(button)}
     </span>
   );
 }

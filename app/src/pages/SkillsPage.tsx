@@ -339,7 +339,7 @@ function PasteModal({ onClose, onDone }: { onClose: () => void; onDone: (index: 
         rows={8}
         value={txt}
         onChange={(e) => setTxt(e.target.value)}
-        placeholder={"Fireball 20/0  1\nFire Penetration I 1/0  1"}
+        placeholder={"Fireball 20/0  1\nRapid Casting I 1/0  1"}
         autoFocus
       />
       <div className="row-actions">

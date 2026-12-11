@@ -6377,3 +6377,13 @@ html.pane-root, html.pane-root body, html.pane-root #root { height: 100%; }
 
 /* Calcs: a note when the engine gives a hit but no hit DPS */
 .calc-note { margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); background: rgba(214, 172, 94, 0.08); border: 1px solid rgba(214, 172, 94, 0.3); color: var(--text-2); font-size: 12.5px; }
+
+/* Third weapon set (PoB 1.0, "Gain an additional Weapon Set") */
+.ws-mode button.ws3 b {
+  color: #7aa6f5;
+}
+.ws-mode button.ws3.on {
+  color: #a9c4fa;
+  background: rgba(90, 143, 240, 0.18);
+}
+.ws-set.ws3.on { color: #a9c4fa; background: rgba(90, 143, 240, 0.18); }
