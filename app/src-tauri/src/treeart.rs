@@ -224,10 +224,10 @@ pub fn serve(engine_dir: &Path, cache_dir: &Path, path: &str) -> Result<Vec<u8>,
         if p.exists() || matches!(root, "skills" | "assets") {
             return p;
         }
-        newest_tree_dir(&src_dir.join("TreeData")).map(|d| d.join(file)).filter(|q| q.exists()).unwrap_or(p)
+        tree_dirs_newest_first(&src_dir.join("TreeData")).into_iter().map(|d| d.join(file)).find(|q| q.exists()).unwrap_or(p)
     };
     match parts.as_slice() {
-        [ver, file] if file.ends_with(".png") => fs::read(source(ver, file)).map_err(|e| e.to_string()),
+        [ver, file] if file.ends_with(".png") || file.ends_with(".webp") => fs::read(source(ver, file)).map_err(|e| e.to_string()),
         [ver, file, what] if file.ends_with(".dds.zst") && what.ends_with(".png") => {
             let what = what.trim_end_matches(".png");
             // Per engine version: an engine update can change the pictures (new gems shift the icon sheets)
@@ -268,22 +268,26 @@ fn engine_version(engine_dir: &Path) -> &'static str {
 }
 
 /// Newest `TreeData/<major>_<minor>` folder (looked up once: the engine does not change while the app runs).
-fn newest_tree_dir(tree_data: &Path) -> Option<PathBuf> {
-    static NEWEST: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
-    NEWEST.get_or_init(|| find_newest_tree_dir(tree_data)).clone()
-}
-
-fn find_newest_tree_dir(tree_data: &Path) -> Option<PathBuf> {
-    fs::read_dir(tree_data)
-        .ok()?
-        .flatten()
-        .filter_map(|e| {
-            let name = e.file_name().into_string().ok()?;
-            let (a, b) = name.split_once('_')?;
-            Some(((a.parse::<u32>().ok()?, b.parse::<u32>().ok()?), e.path()))
-        })
-        .max_by_key(|(v, _)| *v)
-        .map(|(_, p)| p)
+/// Tree version folders, newest first: an older tree borrows a picture from the newest one that has it (1.0 ships
+/// .webp sheets only, 0.5 and before .dds.zst textures).
+fn tree_dirs_newest_first(tree_data: &Path) -> Vec<PathBuf> {
+    static DIRS: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
+    DIRS.get_or_init(|| {
+        let mut v: Vec<((u32, u32), PathBuf)> = fs::read_dir(tree_data)
+            .map(|r| {
+                r.flatten()
+                    .filter_map(|e| {
+                        let name = e.file_name().into_string().ok()?;
+                        let (a, b) = name.split_once('_')?;
+                        Some(((a.parse::<u32>().ok()?, b.parse::<u32>().ok()?), e.path()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        v.sort_by(|a, b| b.0.cmp(&a.0));
+        v.into_iter().map(|(_, p)| p).collect()
+    })
+    .clone()
 }
 
 fn percent_decode(s: &str) -> String {

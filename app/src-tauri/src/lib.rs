@@ -620,7 +620,7 @@ pub fn run() {
                     // Pictures change with the engine version: the webview asks again each session
                     // (answered from the app's own cache, see treeart.rs)
                     Ok(png) => tauri::http::Response::builder()
-                        .header("Content-Type", "image/png")
+                        .header("Content-Type", if path.ends_with(".webp") { "image/webp" } else { "image/png" })
                         .header("Access-Control-Allow-Origin", "*")
                         .header("Cache-Control", "no-cache")
                         .body(png),

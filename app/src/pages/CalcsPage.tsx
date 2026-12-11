@@ -84,6 +84,13 @@ function SummaryView() {
                 {v("CritMultiplier") > 0 && <Kpi label="Crit multiplier" value={`×${fmt(v("CritMultiplier"), 2)}`} />}
                 {data.isAttack && <Kpi label="Hit chance" value={`${fmt(v("HitChance"))}%`} />}
               </div>
+              {(v("AverageHit") > 0 || totalHit > 0) && !(v("TotalDPS") > 0) && (
+                <p className="calc-note">
+                  Path of Building computes a hit for this skill but no hit DPS (its own calculation, the same in Path of
+                  Building): only its damage over time and ailments count in its DPS. Skills that build stages while
+                  channelled (Incinerate…) are not fully calculated yet.
+                </p>
+              )}
               {totalHit > 0 ? (
                 <section className="calc-flow">
                   <h4>Damage by type (average hit)</h4>

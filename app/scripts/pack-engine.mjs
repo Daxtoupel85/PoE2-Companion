@@ -39,7 +39,10 @@ const versions = fs
     const [b1, b2] = b.split("_").map(Number);
     return a1 - b1 || a2 - b2;
   });
-const newest = versions[versions.length - 1];
+// The newest tree version that has .dds.zst textures (1.0 ships .webp sheets, kept anyway): older trees borrow them
+const newest =
+  [...versions].reverse().find((v) => fs.readdirSync(path.join(from, "src", "TreeData", v)).some((f) => /\.zst$/i.test(f))) ??
+  versions[versions.length - 1];
 
 /** `rel` uses forward slashes, from the engine root. */
 function keep(rel) {

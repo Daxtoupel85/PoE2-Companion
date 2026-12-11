@@ -290,6 +290,14 @@ function S.treeData()
       end
     end end
   end
+  -- Trees from 1.0 on: plain .webp sheets, each sprite a rectangle of the image
+  for file, entries in pairs(tree.spriteCoords or {}) do
+    for name, c in pairs(entries) do
+      if type(c) == "table" and c.w then
+        spriteIndex[name] = { file = file, layer = 1, rect = arr({ c.x or 0, c.y or 0, c.w, c.h }) }
+      end
+    end
+  end
   local sprites = {}
   local function use(name)
     if name and spriteIndex[name] then sprites[name] = spriteIndex[name]; return name end
@@ -3521,6 +3529,24 @@ function S.importGameBuild(a)
       end
     end
     it:PopulateSlots()
+    -- The stage's main skill (the guide's gem that deals the most damage there) goes first in its skill set: the
+    -- main skill is one group number for the whole build, so it stays right when switching loadouts
+    do
+      local list = build.skillsTab.socketGroupList or {}
+      local bestI, bestDps = nil, 0
+      for gi, g in ipairs(list) do
+        if not g.source then
+          build.mainSocketGroup = gi
+          build.buildFlag = true
+          local ok = pcall(runCallback, "OnFrame")
+          local o = ok and build.calcsTab.mainOutput or {}
+          local dps = (num(o.CombinedDPS) or 0) + (type(o.Minion) == "table" and (num(o.Minion.CombinedDPS) or 0) or 0)
+          if dps > bestDps then bestI, bestDps = gi, dps end
+        end
+      end
+      if bestI and bestI > 1 then table.insert(list, 1, table.remove(list, bestI)) end
+      build.mainSocketGroup = 1
+    end
     report.stages[#report.stages + 1] = { name = name, level = level, passives = #hashes, gems = #(build.skillsTab.socketGroupList or {}), items = placed }
   end
   -- Character level of the last stage; the guide's author and link in the notes
@@ -3538,22 +3564,8 @@ function S.importGameBuild(a)
   end)(), ", ") .. "."
   local edit = build.notesTab and build.notesTab.controls.edit
   if edit then edit:SetText(table.concat(notes, "\n")) end
-  -- Main skill: the group that deals the most damage, measured by the engine (else the one with the most supports)
-  local main, best, most = 1, 0, -1
-  for gi, g in ipairs(build.skillsTab.socketGroupList or {}) do
-    -- the guide's own gems only, not skills its items grant
-    if not g.source then
-    local n = #(g.gemList or {})
-    if best == 0 and n >= most then main, most = gi, n end
-    build.mainSocketGroup = gi
-    build.buildFlag = true
-    local ok = pcall(runCallback, "OnFrame")
-    local o = ok and build.calcsTab.mainOutput or {}
-    local dps = (num(o.FullDPS) or 0) > 0 and num(o.FullDPS) or ((num(o.CombinedDPS) or 0) + (type(o.Minion) == "table" and (num(o.Minion.CombinedDPS) or 0) or 0))
-    if dps > best then main, best = gi, dps end
-    end
-  end
-  build.mainSocketGroup = main
+  -- Each stage has its main skill first (see above)
+  build.mainSocketGroup = 1
   build:SyncLoadouts()
   build.buildFlag = true
   runCallback("OnFrame")

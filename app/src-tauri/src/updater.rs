@@ -326,9 +326,11 @@ pub fn install(
         let file = fs::File::open(&zip_path).map_err(|e| e.to_string())?;
         let mut zip = zip::ZipArchive::new(file).map_err(|e| format!("Damaged download: {e}"))?;
         // GitHub archives have a top folder (PathOfBuilding-PoE2-<ref>/)
+        // The newest tree version that has .dds.zst textures (1.0 ships .webp sheets, kept anyway): older trees borrow them
         let newest_tree = zip
             .file_names()
             .filter_map(Result::ok)
+            .filter(|n| n.to_lowercase().ends_with(".zst"))
             .filter_map(|n| n.split_once('/').and_then(|(_, rel)| tree_version(rel)))
             .max();
         let mut unpacked_bytes = 0u64;
@@ -516,6 +518,7 @@ mod tests {
         let newest = Some((0, 5));
         assert!(wanted("src/TreeData/0_5/skills_128_128_BC1.dds.zst", newest));
         assert!(wanted("src/TreeData/0_4/tree.lua", newest));
+        assert!(wanted("src/TreeData/1_0/skills.webp", newest));
         assert!(!wanted("src/TreeData/0_4/skills_128_128_BC1.dds.zst", newest));
         assert!(!wanted("src/TreeData/0_4/Character_orbit_normal1.png", newest));
         assert!(!wanted("src/TreeData/0_5/Character_orbit_normal1.png", newest));

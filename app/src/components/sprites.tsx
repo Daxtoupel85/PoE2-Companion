@@ -39,7 +39,8 @@ export function engineUrl(root: string, path: string) {
 export function sheetFor(root: string, sp: Sprite): { sheet: Sheet; sx: number; sy: number; sw: number; sh: number } | null {
   const { w, h } = layerDims(sp.file);
   const atlas = w > 0 && w <= ATLAS_MAX && h <= ATLAS_MAX;
-  const url = engineUrl(root, `${sp.file}/${atlas ? "atlas" : sp.layer}.png`);
+  // .webp sheets (trees from 1.0 on) are served as they are, the rectangle in image pixels
+  const url = /\.webp$/i.test(sp.file) ? engineUrl(root, sp.file) : engineUrl(root, `${sp.file}/${atlas ? "atlas" : sp.layer}.png`);
   let sheet = sheets.get(url);
   if (!sheet) {
     const img = new Image();

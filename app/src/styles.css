@@ -6374,3 +6374,6 @@ html.pane-root, html.pane-root body, html.pane-root #root { height: 100%; }
   background: color-mix(in srgb, var(--gem) 7%, var(--panel));
 }
 .support-slot:not(.empty):hover:not(:disabled) { background: color-mix(in srgb, var(--gem) 14%, var(--panel-3)); }
+
+/* Calcs: a note when the engine gives a hit but no hit DPS */
+.calc-note { margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); background: rgba(214, 172, 94, 0.08); border: 1px solid rgba(214, 172, 94, 0.3); color: var(--text-2); font-size: 12.5px; }
